@@ -1,0 +1,12 @@
+{
+  "name": "@dotio/dgs",
+  "version": "0.1.0",
+  "description": "DGS (Dotio Guardrail System) 설치와 상태 확인 도구",
+  "type": "module",
+  "bin": { "dgs": "bin/dgs.mjs" },
+  "files": ["bin", "src", "README.md"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" },
+  "license": "UNLICENSED",
+  "private": false
+}
