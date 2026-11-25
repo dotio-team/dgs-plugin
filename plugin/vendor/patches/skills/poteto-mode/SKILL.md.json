@@ -1,0 +1,6 @@
+{
+  "0753d7b8daac79719059d85bb603f4678795794b24aa70a57f2dd7beb7d66fba": "**Match the model to the job.** Start from the role's line or default, keep its family, and set the level the job needs. The `/dgs:dgs-setup` budget sets each role's starting level. Panel seats keep their listed level. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Opus 5.5 always runs its `-fast` slug. Verification always runs on the `swarm workers` model, `opus high` by default. An `inherit-parent` seat runs on the session model. If the Agent tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`. Say so.",
+  "463cf9780f524c986ac33cb156bbaa4e696584dc87302e829277fd99eb1b0501": "- Landing a green stack → the DGS judging pipeline.",
+  "6ff437644e1f5cf6e18acae93c9ea50810f446be09b146052fdf76869b01459d": "- Shipping UI / IDE / CLI → the project verification skill that `dgs-create-verification-skill` writes.",
+  "9e4fe0f3507697e00db653e5a40c315c2aabcdbeb068538c828abea20dc56a3b": "- Before commit → **dgs-no-comments** plus the DGS verification run."
+}

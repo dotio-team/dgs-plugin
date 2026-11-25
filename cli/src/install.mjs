@@ -1,0 +1,189 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { checkAll, requiredFailed } from './prereqs.mjs';
+import { DEFAULT_PLUGIN_SOURCE, inspectSource, materialize, statusLineCommand, SourceError } from './plugin-source.mjs';
+import { applyInstall, SettingsError } from './settings.mjs';
+import { ensureGitignore } from './gitignore.mjs';
+import { ensureModels } from './models.mjs';
+import { okLine, failLine, noteLine, hintLine, tag, dim } from './ui.mjs';
+
+export function projectRoot(ctx) {
+  const r = ctx.exec('git', ['rev-parse', '--show-toplevel'], { cwd: ctx.cwd });
+  return !r.error && r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+}
+
+export function printChecks(ctx, results) {
+  for (const r of results) {
+    if (r.ok) ctx.out(okLine(r.label, r.detail));
+    else if (r.required) { ctx.out(failLine(r.label, r.detail)); if (r.hint) ctx.out(hintLine(r.hint)); }
+    else { ctx.out(noteLine(r.label, r.detail)); if (r.hint) ctx.out(hintLine(r.hint)); }
+  }
+}
+
+const readJsonLoose = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+
+/** claude 가 이미 알고 있는 마켓플레이스/설치 기록인지. 형식을 확정하지 못해 느슨하게 본다. */
+export function claudeKnows(claudeDir, { marketplaceName, pluginId }) {
+  const km = readJsonLoose(path.join(claudeDir, 'plugins', 'known_marketplaces.json'));
+  const ip = readJsonLoose(path.join(claudeDir, 'plugins', 'installed_plugins.json'));
+  return {
+    marketplace: Boolean(km && JSON.stringify(km).includes(`"${marketplaceName}"`)),
+    plugin: Boolean(ip && JSON.stringify(ip).includes(`"${pluginId}"`)),
+  };
+}
+
+export function settingsFileFor(root, scope) {
+  return path.join(root, '.claude', scope === 'local' ? 'settings.local.json' : 'settings.json');
+}
+
+export async function runInstall(ctx, opts = {}) {
+  await ctx.banner();
+  ctx.out(`Dotio Guardrail System v${ctx.version}`);
+  ctx.out('');
+  let changed = false;
+
+  // (2) 사전 점검
+  ctx.out(tag('사전 점검 중'));
+  const results = checkAll({ exec: ctx.exec, nodeVersion: ctx.nodeVersion, cwd: ctx.cwd });
+  printChecks(ctx, results);
+  const root = projectRoot(ctx);
+  if (!root) {
+    ctx.out('');
+    ctx.out(failLine('설치를 이어갈 수 없습니다', '고객 저장소 폴더 안에서 다시 실행해 주세요'));
+    return { code: 1, changed: false };
+  }
+  const claudeOk = results.find((r) => r.id === 'claude').ok;
+  const missingRequired = requiredFailed(results).filter((r) => r.id !== 'git');
+  if (missingRequired.length) {
+    ctx.out(dim('  위 빠진 것은 나중에 채워도 됩니다. 가능한 부분까지 먼저 설치합니다.'));
+  }
+  ctx.out('');
+
+  // (3) 플러그인 위치 확인
+  let spec;
+  try {
+    spec = inspectSource(opts.pluginSource || ctx.env.DGS_PLUGIN_SOURCE || DEFAULT_PLUGIN_SOURCE, { cwd: ctx.cwd, dgsHome: ctx.dgsHome });
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    ctx.out(failLine('DGS 플러그인 위치', ''));
+    ctx.out(hintLine(e.message));
+    return { code: 1, changed: false };
+  }
+
+  if (ctx.confirm && !opts.yes) {
+    const yes = await ctx.confirm(`${root} 에 DGS 를 설치할까요? [Y/n] `);
+    if (!yes) { ctx.out('설치하지 않고 멈췄습니다.'); return { code: 0, changed: false }; }
+  }
+
+  ctx.out(tag('설치 중'));
+  const scope = opts.scope || spec.scopeDefault;
+  const settingsFile = settingsFileFor(root, scope);
+  const relSettings = path.relative(root, settingsFile);
+
+  try {
+    // 로컬 폴더는 전용 마켓플레이스 폴더에 복사한다
+    const copied = materialize(spec);
+    if (copied) changed = true;
+
+    // (3)+(4) 설정 파일: 마켓플레이스, 플러그인 켜기, 상태 표시줄
+    const res = applyInstall(settingsFile, {
+      marketplaceName: spec.marketplaceName,
+      marketplaceSource: spec.marketplaceSource,
+      pluginId: spec.pluginId,
+      statusLineCommand: statusLineCommand(spec),
+    });
+    const pluginChanged = res.changes.includes('enabledPlugins') || res.changes.includes('extraKnownMarketplaces');
+    const slChanged = res.changes.includes('statusLine');
+    if (res.status !== 'unchanged') changed = true;
+
+    // claude CLI 로 실제 설치 (marketplace add, install)
+    const env = { CLAUDE_CONFIG_DIR: ctx.claudeDir };
+    const known = claudeKnows(ctx.claudeDir, spec);
+    let cliNote = '';
+    let cliChanged = false;
+    if (!claudeOk) {
+      cliNote = 'claude 가 없어 설정만 해 두었습니다. claude 를 설치한 뒤 다시 실행해 주세요';
+    } else {
+      if (!known.marketplace) {
+        const r = ctx.exec('claude', ['plugin', 'marketplace', 'add', spec.addArg], { cwd: root, env, timeout: 120000 });
+        if (r.error || r.status !== 0) {
+          cliNote = `마켓플레이스 등록 실패: ${(r.stderr || r.stdout || String(r.error || '')).trim().split('\n')[0]}`;
+        } else cliChanged = true;
+      }
+      if (!cliNote && !known.plugin) {
+        const r = ctx.exec('claude', ['plugin', 'install', spec.pluginId, '--scope', scope], { cwd: root, env, timeout: 120000 });
+        if (r.error || r.status !== 0) {
+          cliNote = `플러그인 설치 실패: ${(r.stderr || r.stdout || String(r.error || '')).trim().split('\n')[0]}`;
+        } else cliChanged = true;
+      }
+    }
+    if (cliChanged) changed = true;
+
+    if (cliNote) {
+      ctx.out(noteLine('Claude Code 플러그인', ''));
+      ctx.out(hintLine(cliNote));
+      ctx.out(hintLine(`직접 실행: claude plugin marketplace add ${spec.addArg}  그다음  claude plugin install ${spec.pluginId} --scope ${scope}`));
+    } else if (pluginChanged || cliChanged || copied) {
+      ctx.out(okLine('Claude Code 플러그인 설치', `${spec.pluginId} · ${relSettings}`));
+    } else {
+      ctx.out(okLine('Claude Code 플러그인 설치', '이미 되어 있음'));
+    }
+    if (res.backup) ctx.out(hintLine(`원래 설정은 ${path.relative(root, res.backup)} 로 한 번 보관했습니다.`));
+
+    if (res.notes.includes('statusLine-kept')) {
+      ctx.out(noteLine('상태 표시줄', '이미 다른 상태 표시줄이 있어 그대로 두었습니다'));
+    } else {
+      ctx.out(okLine('상태 표시줄 연결', slChanged ? relSettings : '이미 되어 있음'));
+    }
+
+    // (5) .gitignore
+    const ignoreEntries = ['.dgs/'];
+    if (scope === 'local') ignoreEntries.push('.claude/settings.local.json');
+    let ignoreChanged = false;
+    for (const e of ignoreEntries) if (ensureGitignore(root, e)) ignoreChanged = true;
+    if (ignoreChanged) changed = true;
+    ctx.out(okLine('.gitignore 에 .dgs/ 등록', ignoreChanged ? '추가했습니다' : '이미 되어 있음'));
+  } catch (e) {
+    if (e instanceof SettingsError) {
+      ctx.out(failLine('설정 파일', ''));
+      ctx.out(hintLine(e.message));
+      return { code: 1, changed };
+    }
+    throw e;
+  }
+
+  // (6) dgs.config.json
+  if (fs.existsSync(path.join(root, 'dgs.config.json'))) {
+    ctx.out(okLine('dgs.config.json', '확인했습니다'));
+  } else {
+    ctx.out(noteLine('dgs.config.json', '아직 없습니다'));
+    ctx.out(hintLine('이 파일은 도티오가 고객사에 맞춰 만들어 전달합니다. 직접 만들지 않아도 됩니다.'));
+  }
+
+  // (7) 역할별 모델 설정
+  const models = ensureModels(ctx.claudeDir);
+  if (models.status === 'created') changed = true;
+  ctx.out(okLine('역할별 모델 설정', models.status === 'created' ? `기본값으로 만들었습니다 · ${models.file}` : '이미 있어서 그대로 두었습니다'));
+  if (opts.setupModels) {
+    if (!claudeOk) {
+      ctx.out(noteLine('모델 설정 대화', 'claude 가 없어 실행하지 못했습니다'));
+      ctx.out(hintLine('claude 를 설치한 뒤 직접 실행: claude -p "/dgs:dgs-setup"'));
+    } else {
+      ctx.out(tag('모델 설정 대화를 시작합니다'));
+      const r = ctx.exec('claude', ['-p', '/dgs:dgs-setup'], { cwd: root, env: { CLAUDE_CONFIG_DIR: ctx.claudeDir }, timeout: 600000 });
+      const said = String(r.stdout || '').trim();
+      if (said) ctx.out(said);
+      if (r.error || r.status !== 0) {
+        ctx.out(noteLine('모델 설정 대화', `끝까지 진행하지 못했습니다: ${(r.stderr || String(r.error || '')).trim().split('\n')[0]}`));
+        ctx.out(hintLine('직접 실행: claude -p "/dgs:dgs-setup"'));
+      }
+    }
+  }
+
+  // (8) 마무리
+  ctx.out('');
+  if (!changed) ctx.out('이미 모두 설치되어 있어서 바꾼 것이 없습니다.');
+  ctx.out(`${tag('준비됐습니다.')} 이제 claude 를 열고 하고 싶은 일을 말로 적어 주세요.`);
+  ctx.out(dim('  지금 상태는 dgs status 로 볼 수 있습니다.'));
+  return { code: 0, changed };
+}

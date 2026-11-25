@@ -1,0 +1,3 @@
+{
+  "ec7234b3df12916554ec5caf112b1e18f7d36522dd48484c6b620a240f05d0dd": "Work from a git worktree off trunk, and keep unrelated work out of it. Rebase into small, landable commits. Run the dgs-no-comments skill and the DGS verification run over the diff before commit."
+}

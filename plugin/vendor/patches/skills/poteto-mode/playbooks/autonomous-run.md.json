@@ -1,0 +1,3 @@
+{
+  "0891d66300617d3a6a96616395e018cc3ade8e0c630d5669b9e4548902495bd6": "2. Pick the wake mechanism. An event to watch (CI, a merge, a ref advancing) gets a watcher subagent that wakes you on the event, with a long time-based heartbeat as fallback. No event gets a fixed-interval heartbeat sized to when the result is worth re-checking. Pick each subagent's reasoning level for the job, per the Subagents section."
+}

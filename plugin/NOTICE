@@ -1,0 +1,47 @@
+DGS (Dotio Guardrail System) plugin
+
+Most skills in plugin/skills/ and the agents in plugin/agents/ are generated
+from pstack 0.15.48 by Lauren Tan (MIT). plugin/scripts/sync-upstream.mjs
+renames them to DGS names, maps them to Claude Code, applies line patches
+(plugin/vendor/patches/) and DGS overlays (plugin/vendor/overlay/), and leaves
+out the parts listed in plugin/vendor/rename-map.json. The unmodified source
+copy and its license are in plugin/vendor/upstream/.
+
+Source repository: https://github.com/cursor/plugins/tree/main/pstack
+
+Naming: skills/<name> -> skills/dgs-<name>, except
+  poteto-mode   -> dgs-mode
+  setup-pstack  -> dgs-setup
+  poteto-help   -> dgs-help
+  agents/poteto-agent.md  -> agents/dgs-agent.md
+  agents/comment-sicko.md -> agents/dgs-comment-review.md
+
+Hand-written DGS skills:
+  dgs-ship   <- skills/poteto-mode/playbooks/opening-a-pr.md (structure only)
+  dgs-rework is original to DGS.
+
+The pstack license follows.
+
+----------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Lauren Tan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

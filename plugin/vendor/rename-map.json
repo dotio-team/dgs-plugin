@@ -1,0 +1,186 @@
+{
+  "skillPrefix": "dgs-",
+  "pluginPrefix": "dgs:",
+  "skills": {
+    "poteto-mode": "dgs-mode",
+    "setup-pstack": "dgs-setup",
+    "poteto-help": "dgs-help"
+  },
+  "agents": {
+    "poteto-agent": "dgs-agent",
+    "comment-sicko": "dgs-comment-review"
+  },
+  "agentModel": "opus",
+  "agentDropKeys": [
+    "is_background"
+  ],
+  "generate": [
+    "skills/**",
+    "agents/**"
+  ],
+  "exclude": [
+    {
+      "glob": "docs/harness/**",
+      "reason": "Claude Code 어댑터. 변환 규칙의 원천으로만 쓰고 생성물에 넣지 않는다"
+    },
+    {
+      "glob": "skills/poteto-mode/scripts/**",
+      "reason": "bun 기반 watch-pr, worktree-audit.sh. 사용자 PC에 bun을 요구하지 않기 위해 뺀다"
+    },
+    {
+      "glob": "skills/poteto-mode/references/bugbot-triage.md",
+      "reason": "Bugbot 전용 참고 문서. 쓰는 곳은 라우터에서 빠진 Babysit 플레이북뿐"
+    },
+    {
+      "glob": "skills/make-bot-ui/**",
+      "reason": "핵심 단계가 Cursor Automations 웹후크(routine, X-Automation-Key)라 어댑터에 대응이 없다"
+    },
+    {
+      "glob": "skills/automate-me/**",
+      "reason": "핵심 단계가 Cursor 내장 create-skill과 Cursor 전용 mode 스킬 작성이라 어댑터에 대응이 없다"
+    },
+    {
+      "glob": "skills/statechart/scripts/test/**",
+      "reason": "statechart 자체 시험 자료. 실행에 필요 없다"
+    },
+    {
+      "glob": "skills/statechart/scripts/package.json",
+      "reason": "시험용 devDependencies만 담은 파일. 실행에 필요 없다"
+    }
+  ],
+  "importSkip": [
+    {
+      "glob": "skills/poteto-mode/scripts/**",
+      "reason": "bun 기반 스크립트. 생성물에 넣지 않고, 시험 파일이 node --test에 잡히지 않게 사본에서도 뺀다"
+    },
+    {
+      "glob": "skills/statechart/scripts/test/**",
+      "reason": "statechart 자체 시험 자료. node --test에 잡히지 않게 사본에서도 뺀다"
+    }
+  ],
+  "lineRules": [
+    {
+      "match": "^In Claude Code, read \\[the Claude Code adapter\\]\\(\\.\\./\\.\\./docs/harness/claude-code\\.md\\) once per session before you follow this skill\\..*$",
+      "replace": "To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills."
+    }
+  ],
+  "replace": [
+    [
+      "subagent_type: \"poteto-agent\"",
+      "subagent_type: \"dgs:dgs-agent\""
+    ],
+    [
+      "subagent_type: \"comment-sicko\"",
+      "subagent_type: \"dgs:dgs-comment-review\""
+    ],
+    [
+      "/subagent_type: \"?generalPurpose\"?/g",
+      "subagent_type: \"general-purpose\""
+    ],
+    [
+      "generalPurpose",
+      "general-purpose"
+    ],
+    [
+      "~/.cursor/rules/pstack-models.mdc",
+      "~/.claude/rules/dgs-models.md"
+    ],
+    [
+      "pstack-models.mdc",
+      "dgs-models.md"
+    ],
+    [
+      "pstack-models",
+      "dgs-models"
+    ],
+    [
+      "/pstack:",
+      "/dgs:"
+    ],
+    [
+      "pstack:",
+      "dgs:"
+    ],
+    [
+      "~/.cursor/skills/",
+      "~/.claude/skills/"
+    ],
+    [
+      ".cursor/skills/",
+      ".claude/skills/"
+    ],
+    [
+      "~/.cursor/plugins/",
+      "~/.claude/plugins/"
+    ],
+    [
+      ".cursor-plugin/plugin.json",
+      ".claude-plugin/plugin.json"
+    ],
+    [
+      "~/.cursor/projects/",
+      "~/.claude/projects/"
+    ],
+    [
+      "/claude-(opus|sonnet|haiku|fable)-\\d+-\\d+-(low|medium|high|xhigh|max)(?:-fast)?(?![\\w-])/g",
+      "$1 $2"
+    ],
+    [
+      "/gemini-\\d+-neon-(?:low|medium|high|xhigh|max)(?![\\w-])/g",
+      "inherit-parent"
+    ],
+    [
+      "/\\ba Task(?= (?:subagent|tool|spawn|call))/g",
+      "an Agent"
+    ],
+    [
+      "`Task`",
+      "`Agent`"
+    ],
+    [
+      "/\\bTask(?= (?:subagent|tool|spawn|call|`model`))/g",
+      "Agent"
+    ],
+    [
+      "/(?<!User)\\bAskQuestion\\b/g",
+      "AskUserQuestion"
+    ],
+    [
+      "the todolist tool",
+      "the TodoWrite tool"
+    ],
+    [
+      "/(?<![\\w-])principle-(?=[<*])/g",
+      "dgs-principle-"
+    ]
+  ],
+  "brand": [
+    [
+      "/(?<![A-Za-z])pstack(?![A-Za-z])/g",
+      "DGS"
+    ],
+    [
+      "/(?<![A-Za-z])[Pp]oteto(?![A-Za-z])/g",
+      "DGS"
+    ]
+  ],
+  "banned": [
+    "pstack",
+    "poteto",
+    "potato",
+    "cursor",
+    "Lauren",
+    "/\\bTan\\b/i",
+    "anysphere",
+    "grok",
+    "gemini",
+    "github.com/cursor"
+  ],
+  "allow": [
+    "f77b8f493de85c1b430e272b9cc752009736bfaa1e21fb6a72af87cec3487884",
+    "e12a5874f057cbe51bbde8ccd0275a2fcf5b634d2a299ccefb72abe068ac360f",
+    "e963eba6336eb3a3a37299440e9caf5225834cf2769b00ba67500ad1a0249150",
+    "5511449c4f647bf6381c5f09ca0bcb5fa5c2d81678e9adc9c80169beb2070c69"
+  ],
+  "allowReason": "허용 해시 4개는 statechart의 색 이름 tan(CSS 클래스와 색 목록)이다"
+}

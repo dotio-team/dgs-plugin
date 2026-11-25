@@ -1,0 +1,14 @@
+{
+  "router": "skills/poteto-mode",
+  "playbooks": [
+    { "title": "Babysit", "reason": "PR 상태 감시와 병합은 DGS 판정 파이프라인이 맡는다. bun 기반 watch-pr 스크립트에 기댄다" },
+    { "title": "Shipping", "reason": "병합은 DGS 판정 파이프라인이 맡는다" },
+    { "title": "Autopilot-full", "reason": "PR 묶음을 끝까지 병합하는 흐름이라 판정 파이프라인과 겹친다" },
+    { "title": "Autopilot-stack", "reason": "PR 묶음을 끝까지 병합하는 흐름이라 판정 파이프라인과 겹친다" },
+    { "title": "Worktree cleanup", "reason": "worktree-audit.sh 스크립트를 들여오지 않는다. DGS 사용 범위 밖" },
+    { "title": "Eval", "reason": "DGS 사용 범위 밖" },
+    { "title": "Authoring a skill", "reason": "Cursor 내장 create-skill에 기댄다. DGS 사용 범위 밖" },
+    { "title": "Hillclimb", "reason": "DGS 사용 범위 밖" },
+    { "title": "Trace forensics", "reason": "DGS 사용 범위 밖" }
+  ]
+}

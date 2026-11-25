@@ -1,0 +1,11 @@
+{
+  "name": "dotio-dgs",
+  "owner": { "name": "주식회사 도티오" },
+  "plugins": [
+    {
+      "name": "dgs",
+      "source": "./plugin",
+      "description": "도티오 가드레일 시스템: 자동 스킬 적용, 끝내기 전 검증, 검증 보고서"
+    }
+  ]
+}

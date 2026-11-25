@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  PLUGIN_ROOT,
+  readStdinJson,
+  findConfigRoot,
+  loadConfig,
+  currentBranch,
+  pendingRework,
+  scriptCommand,
+} from '../scripts/lib/repo.mjs';
+
+function unquote(v) {
+  const s = v.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).replace(/\\"/g, '"');
+  }
+  return s;
+}
+
+export function parseFrontmatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!m) return {};
+  const out = {};
+  const lines = m[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(lines[i]);
+    if (!kv) continue;
+    const [, key, rest] = kv;
+    if (/^[>|][+-]?\s*$/.test(rest)) {
+      const block = [];
+      while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || lines[i + 1].trim() === '')) {
+        block.push(lines[++i].trim());
+      }
+      out[key] = block.join(' ').replace(/\s+/g, ' ').trim();
+    } else {
+      out[key] = unquote(rest);
+    }
+  }
+  return out;
+}
+
+export function readSkills(skillsDir) {
+  let names = [];
+  try {
+    names = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  } catch {
+    return [];
+  }
+  const skills = [];
+  for (const dirName of names) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(skillsDir, dirName, 'SKILL.md'), 'utf8');
+    } catch {
+      continue;
+    }
+    const fm = parseFrontmatter(text);
+    if (String(fm['disable-model-invocation']).trim() === 'true') continue;
+    const name = fm.name || dirName;
+    let description = fm.description || '';
+    if (description.length > 140) description = description.slice(0, 139) + '…';
+    skills.push({ name, description });
+  }
+  return skills;
+}
+
+export function buildContext({ config, skills, pending, branch }) {
+  const base = typeof config.baseBranch === 'string' && config.baseBranch ? config.baseBranch : null;
+  const protectedPaths = Array.isArray(config.protectedPaths) ? config.protectedPaths : [];
+  const maxLines = config.scope && config.scope.maxChangedLines;
+  const lines = [];
+  lines.push('[DGS] 이 저장소는 도티오 가드레일 시스템(DGS)이 지킵니다. 아래 규칙을 따르세요.');
+  lines.push('');
+  lines.push('기본 규칙');
+  const rules = [];
+  rules.push('사용자는 개발자가 아닙니다. 쉬운 한국어로 말하고, 명령어 실행을 사용자에게 시키지 말고 직접 실행합니다.');
+  const where = branch ? ` 지금 브랜치: ${branch}` : '';
+  rules.push(base
+    ? `작업은 ${base}에서 새 브랜치를 만들어 합니다. ${base}, main, releases/*, hotfix/*에 직접 커밋하거나 push하지 않습니다.${where}`
+    : `작업은 새 브랜치를 만들어 합니다. dgs.config.json에 기준 브랜치(baseBranch)가 없어 커밋하지 않은 변경만 검사합니다. main, releases/*, hotfix/*에 직접 커밋하거나 push하지 않습니다.${where}`);
+  rules.push(protectedPaths.length
+    ? `보호 경로(${protectedPaths.join(', ')})는 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.`
+    : '배포 설정, 워크플로, dgs.config.json은 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.');
+  rules.push('테스트를 지우거나 약하게 바꿔서 통과시키지 않습니다. 실패는 원인에서 고칩니다.');
+  rules.push(`끝내기 전에 검증을 돌립니다: ${scriptCommand('verify.mjs')} . 실패하면 고치고 다시 돌린 뒤 보고서를 만듭니다: ${scriptCommand('report.mjs')}`);
+  if (maxLines) rules.push(`변경은 작게 유지합니다(바뀐 줄 ${maxLines}줄 이하). 요청에 없는 정리나 개선은 하지 않습니다.`);
+  rules.push(`PR이 판정에서 거절되면 ${scriptCommand('rework.mjs')} 로 사유를 받아 고칩니다.`);
+  rules.forEach((r, i) => lines.push(`${i + 1}. ${r}`));
+  if (skills.length) {
+    lines.push('');
+    lines.push('DGS 스킬 (Skill 도구로 부릅니다. 플러그인 접두사가 붙어 dgs:<이름> 형태입니다)');
+    for (const s of skills) lines.push(`- ${s.name}: ${s.description}`);
+  }
+  if (pending) {
+    const reasons = Array.isArray(pending.verdict.reasons) ? pending.verdict.reasons : [];
+    lines.push('');
+    lines.push(`[DGS] 밀린 거절 사유가 있습니다(${pending.round}회차, ${reasons.length}건). 다른 일보다 재작업을 먼저 하세요: dgs-rework 스킬을 따르고, 사유는 ${'.dgs/rework/' + path.basename(pending.file)} 에 있습니다. 사용자에게도 "지난번 판정에서 돌아온 사유를 먼저 고치겠습니다"라고 알립니다.`);
+  }
+  return lines.join('\n');
+}
+
+export function main() {
+  const input = readStdinJson();
+  const root = findConfigRoot(input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  if (!root) return 0;
+  const config = loadConfig(root);
+  if (!config) return 0;
+  const branch = currentBranch(root);
+  const skills = readSkills(path.join(PLUGIN_ROOT, 'skills'));
+  let pending = null;
+  try {
+    pending = pendingRework(root, branch);
+  } catch {
+    pending = null;
+  }
+  const additionalContext = buildContext({ config, skills, pending, branch });
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  try {
+    process.exitCode = main();
+  } catch {
+    process.exitCode = 0;
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "runId": "20261118-110000",
+  "branch": "feat/space-no-sameday",
+  "headSha": "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222",
+  "startedAt": "2026-11-18T02:00:00Z",
+  "finishedAt": "2026-11-18T02:03:10Z",
+  "changedFiles": [
+    "frontend/apps/customer/src/booking/BookingForm.tsx"
+  ],
+  "testFilesChanged": [
+    "frontend/apps/customer/src/booking/booking.spec.ts"
+  ],
+  "checks": [
+    {
+      "id": "front-unit",
+      "label": "프론트 단위 테스트",
+      "status": "passed",
+      "durationMs": 12000,
+      "summary": "41건 통과",
+      "failures": []
+    },
+    {
+      "id": "e2e",
+      "label": "화면 흐름",
+      "status": "failed",
+      "durationMs": 64000,
+      "summary": "9건 중 2건 실패",
+      "failures": [
+        {
+          "testId": "booking.spec.ts > 당일 예약은 막힌다",
+          "title": "당일 예약은 막힌다",
+          "message": "expected button to be disabled",
+          "videoPath": ".dgs/runs/20261118-110000/media/booking-sameday.webm",
+          "screenshotPath": ".dgs/runs/20261118-110000/media/booking-sameday.png"
+        },
+        {
+          "testId": "payment.spec.ts > 결제 금액이 할인 후 금액으로 보인다",
+          "title": "결제 금액이 할인 후 금액으로 보인다",
+          "message": "expected \"45,000원\" but received \"50,000원\"",
+          "videoPath": ".dgs/runs/20261118-110000/media/payment.webm"
+        }
+      ]
+    }
+  ],
+  "notChecked": [],
+  "result": "failed"
+}

@@ -1,0 +1,3 @@
+{
+  "0e9b6c2ff0290ae6b901bb57e4557268d4ae8dbd9e946bbd10e93fb4f6beddb3": "2. Binary-search the cause. Form the candidate hypotheses, then rule them out until one survives. Seed them with a trace of the affected subsystem and the **dgs-why** skill for regression history. Each pass, take the split that cuts the most remaining problem space, get runtime evidence, eliminate. When program state is unclear, add instrumentation or logging and read it as the code runs. Don't guess. Confirm the surviving *mechanism* with runtime evidence before step 3's `dgs-architect` or a `dgs-interrogate` fan-out."
+}

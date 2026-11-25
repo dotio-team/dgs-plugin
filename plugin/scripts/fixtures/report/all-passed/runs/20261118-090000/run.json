@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "runId": "20261118-090000",
+  "branch": "feat/space-no-sameday",
+  "headSha": "dddd4444dddd4444dddd4444dddd4444dddd4444",
+  "startedAt": "2026-11-18T00:00:00Z",
+  "finishedAt": "2026-11-18T00:01:20Z",
+  "changedFiles": [
+    "frontend/apps/customer/src/booking/BookingForm.tsx"
+  ],
+  "testFilesChanged": [],
+  "checks": [
+    {
+      "id": "front-unit",
+      "label": "프론트 단위 테스트",
+      "status": "passed",
+      "durationMs": 12000,
+      "summary": "41건 통과",
+      "failures": []
+    },
+    {
+      "id": "e2e",
+      "label": "화면 흐름",
+      "status": "passed",
+      "durationMs": 64000,
+      "summary": "9건 통과",
+      "failures": []
+    }
+  ],
+  "notChecked": [],
+  "result": "passed"
+}

@@ -1,0 +1,20 @@
+{
+  "0bf19ccd821cb0efb96641c69776261f632dba7f064685d9e292305c297d6093": null,
+  "0f4ba1483f9dd29bd94bbc3d5000b4e6b37ddfd6648376e01d0b497a811cf84a": "- Driving the real app maps to the project verification skill that `/dgs:dgs-create-verification-skill` writes.",
+  "3dfd57e29a8d0c7883d5f966e5e2a7ee7e9714d3c57a7a9cf47e6c04e5f43bc4": null,
+  "3e5f4a9e63b9abe53ac8a4c0fea844de7daa6281b2a1bb5af336a938c7dbd32b": null,
+  "43fbf0431204a6ff94af31ff556ccefb96b9a52b8a08ad0f5acd05444eec5f82": "DGS is a Claude Code plugin. Each command takes a `dgs:` prefix, such as `/dgs:dgs-mode`.",
+  "4b5b678526c87a3f11a44373cecc70287daf5aa76f9946c49d721ab4512ba397": "Without `/dgs:dgs-mode`, a phrase such as \"babysit this pr\" can start a different skill for the same job instead. The Playbooks section of [`dgs-mode`](../dgs-mode/SKILL.md) lists every playbook.",
+  "5d0984559cb44a795541c681be0ccf9627aa92ecfd6c0f410e04973b3f7ff0d4": null,
+  "789a9b05229ca518bdfbeb303b60dc28cbc031fd3170955a0a759c8d13f0d213": null,
+  "7aa2b36d9dff43de9d1a379108ac51919835c7251b608ffbcaead532350918f4": "For a run that drifts, [`references/prompting.md`](references/prompting.md) has one-line steers.",
+  "7cfdf24a926dba551ab32c6a05960a286eaa9abb3ea2f1bf4ad16cc1cfbdb593": "Mid-chat, \"new task\" makes the mode match a fresh playbook. `/dgs:dgs-mode` already uses `dgs-agent` for the subagents its playbook steps spawn. To get the same style from a subagent of your own, spawn it with `subagent_type: \"dgs:dgs-agent\"`.",
+  "7d2da2886cdef01c528670c6f73ab4fda5f6940e405676028b4670f822ac263d": "DGS has no planning skill. For work that spans phases or stacked PRs, asking `/dgs:dgs-mode` for a plan runs the [Multi-phase plan playbook](../dgs-mode/playbooks/multi-phase-plan.md), which writes the plan and doesn't implement it. For a design question, the Prototype playbook or `/dgs:dgs-architect` settles it in code first.",
+  "7ef3ed2d9c2e66aa19f8235dd38aa2b55bcfb8f92c5c216bbb53f753d0547edd": "Installing changes nothing until the user invokes a skill. Only `/dgs:dgs-setup` loads from the user's words. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).",
+  "8eaf88aec0ca5502bb1f63ea7e076a48d1d1599cc692155c492d6c237e792c9d": null,
+  "b3f396cc2ecc43c18af2bf88394af82fd596bc7285d4a3344c98770521005d33": null,
+  "ba71f8322705cf37825300eae878c86e62aeec1d4a3a51eb59c16619133fbcda": "Principles are one-rule skills that `/dgs:dgs-mode` reads and cites in its replies. The user rarely invokes one. They steer with the names instead, as in \"apply prove it works. show me the real output.\" Typing `/dgs:dgs-principle-<name>` still loads one on demand.",
+  "cb045c5feebf6fb2d243d918d38c16dbcaefec4db14ee0601ab13dffdbdc2350": "Other tools can read the skills, because they use the Agent Skills format. But most workflow skills, including `/dgs:dgs-mode`, `/dgs:dgs-how`, and `/dgs:dgs-teach`, spawn Claude Code subagents, some with per-role models, so those parts may not work there.",
+  "d10ae3007c93ebe63bbecfaba13c8b5da866eeeff2eaa4f48f22a84abcbadc93": "`/dgs:dgs-mode` matches the task to a playbook, copies the playbook's steps into the todo list, and runs the other skills as the steps need them. A good prompt states the goal and how to tell it's done. It doesn't list skills, because a hand-written sequence tends to drop or reorder steps the playbook would keep. Read [`references/prompting.md`](references/prompting.md) before you help word one.",
+  "d61e6daa456a20117ea8e6b8ad5e83e70d66aec27fb41cb3c401ae12560e4169": "This file maps questions to the skills that hold the answers. Those files own the details. Read the file you route to before you quote it, and trust it when it disagrees with this map."
+}

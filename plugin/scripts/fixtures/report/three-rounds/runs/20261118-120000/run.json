@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "runId": "20261118-120000",
+  "branch": "feat/space-no-sameday",
+  "headSha": "cccc3333cccc3333cccc3333cccc3333cccc3333",
+  "startedAt": "2026-11-18T03:00:00Z",
+  "finishedAt": "2026-11-18T03:02:30Z",
+  "changedFiles": [
+    "frontend/apps/customer/src/booking/BookingForm.tsx"
+  ],
+  "testFilesChanged": [],
+  "checks": [
+    {
+      "id": "front-unit",
+      "label": "프론트 단위 테스트",
+      "status": "passed",
+      "durationMs": 12000,
+      "summary": "41건 통과",
+      "failures": []
+    },
+    {
+      "id": "e2e",
+      "label": "화면 흐름",
+      "status": "failed",
+      "durationMs": 64000,
+      "summary": "9건 중 1건 실패",
+      "failures": [
+        {
+          "testId": "payment.spec.ts > 결제 금액이 할인 후 금액으로 보인다",
+          "title": "결제 금액이 할인 후 금액으로 보인다",
+          "message": "expected \"45,000원\" but received \"50,000원\"",
+          "screenshotPath": ".dgs/runs/20261118-120000/media/payment.png"
+        }
+      ]
+    },
+    {
+      "id": "back-it",
+      "label": "백엔드 통합 테스트",
+      "status": "skipped",
+      "durationMs": 0,
+      "summary": "Docker가 없어 건너뜀",
+      "failures": []
+    }
+  ],
+  "notChecked": [
+    "백엔드 통합 테스트(Docker 없음)"
+  ],
+  "result": "failed"
+}

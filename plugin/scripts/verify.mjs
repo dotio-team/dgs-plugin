@@ -1,0 +1,335 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { tag, ok, fail, dim } from './lib/brand.mjs';
+import { matchAny } from './lib/glob.mjs';
+import {
+  findConfigRoot,
+  loadConfig,
+  isGitRepo,
+  currentBranch,
+  headSha,
+  changedFiles,
+  stateFingerprint,
+  writeJson,
+  updateState,
+  CONFIG_FILE,
+} from './lib/repo.mjs';
+import { parseJsonReport, scanResultsDir, parseCounts, summarize, cleanMessage } from './lib/playwright.mjs';
+
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
+const DOCKER_DOWN = /Cannot connect to the Docker daemon|Is the docker daemon running|Could not find a valid Docker environment|docker: command not found|error during connect.*docker/i;
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+export function makeRunId(date = new Date()) {
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function isoSeconds(date) {
+  return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+export function commandTool(run) {
+  const tokens = String(run || '').trim().split(/\s+/);
+  for (const t of tokens) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) continue;
+    if (t === 'env' || t === 'exec') continue;
+    return t.replace(/^["']|["']$/g, '');
+  }
+  return null;
+}
+
+export function toolExists(tool, cwd) {
+  if (!tool) return false;
+  if (tool.includes('/')) {
+    try {
+      fs.accessSync(path.resolve(cwd, tool), fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const exts = process.platform === 'win32' ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
+  for (const d of dirs) {
+    for (const e of exts) {
+      try {
+        fs.accessSync(path.join(d, tool + e), fs.constants.X_OK);
+        return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+
+function dockerRunning() {
+  try {
+    const r = spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 10000 });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+function tail(output, lines = 60, max = 4000) {
+  const text = String(output || '').replace(ANSI, '').split('\n').filter((l) => l.trim()).slice(-lines).join('\n');
+  return text.length > max ? '…' + text.slice(-(max - 1)) : text;
+}
+
+function runShell(command, cwd, timeoutMs) {
+  return new Promise((resolve) => {
+    let output = '';
+    let done = false;
+    const child = spawn(command, { cwd, shell: true, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const onData = (d) => {
+      output += d.toString();
+      if (output.length > 4 * 1024 * 1024) output = output.slice(-2 * 1024 * 1024);
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    const timer = setTimeout(() => {
+      output += `\n[DGS] 시간 초과(${Math.round(timeoutMs / 1000)}초)`;
+      child.kill('SIGTERM');
+    }, timeoutMs);
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ code, output });
+    };
+    child.on('error', (e) => {
+      output += String(e && e.message);
+      finish(127);
+    });
+    child.on('close', (code, signal) => finish(code === null ? (signal ? 124 : 1) : code));
+  });
+}
+
+function slug(text) {
+  const s = String(text).normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return (s || 'test').slice(0, 60);
+}
+
+function copyMedia(src, mediaDir, base, ext, used, root) {
+  if (!src) return null;
+  try {
+    if (!fs.existsSync(src)) return null;
+    let name = `${base}${ext}`;
+    let n = 2;
+    while (used.has(name)) name = `${base}-${n++}${ext}`;
+    used.add(name);
+    fs.mkdirSync(mediaDir, { recursive: true });
+    fs.copyFileSync(src, path.join(mediaDir, name));
+    return path.relative(root, path.join(mediaDir, name)).split(path.sep).join('/');
+  } catch {
+    return null;
+  }
+}
+
+function e2eFailures(e2e, root, startedMs) {
+  const jsonPath = e2e.jsonReport ? path.resolve(root, e2e.jsonReport) : null;
+  if (jsonPath) {
+    try {
+      const st = fs.statSync(jsonPath);
+      if (st.mtimeMs >= startedMs - 2000) {
+        const parsed = parseJsonReport(JSON.parse(fs.readFileSync(jsonPath, 'utf8')));
+        if (parsed) return { source: 'json', ...parsed };
+      }
+    } catch {}
+  }
+  if (e2e.resultsDir) {
+    return { source: 'dir', failures: scanResultsDir(path.resolve(root, e2e.resultsDir)) };
+  }
+  return { source: 'none', failures: [] };
+}
+
+function printProgress(label) {
+  if (!process.stdout.isTTY) return () => {};
+  const started = Date.now();
+  const draw = () => process.stdout.write(`\r\x1b[2K${dim(`  … ${label} 확인 중 ${Math.round((Date.now() - started) / 1000)}초`)}`);
+  draw();
+  const t = setInterval(draw, 1000);
+  return () => {
+    clearInterval(t);
+    process.stdout.write('\r\x1b[2K');
+  };
+}
+
+function secs(ms) {
+  return `${(ms / 1000).toFixed(1)}초`;
+}
+
+async function runCheck(entry, ctx, isE2e) {
+  const id = entry.id || (isE2e ? 'e2e' : `check-${ctx.index}`);
+  const label = entry.label || (isE2e ? '화면 흐름' : id);
+  const check = { id, label, status: 'skipped', durationMs: 0, summary: '', failures: [] };
+  const skip = (summary, notChecked) => {
+    check.summary = summary;
+    if (notChecked) ctx.notChecked.push(notChecked);
+    console.log(dim(`  - ${label}  ${summary}`));
+    return check;
+  };
+
+  if (Array.isArray(entry.when) && entry.when.length && !ctx.files.some((f) => matchAny(f, entry.when))) {
+    return skip('바뀐 파일과 관계없어 건너뜀');
+  }
+  if (!entry.run || typeof entry.run !== 'string') {
+    return skip('실행 명령이 설정에 없음', `${label}(실행 명령이 설정에 없음)`);
+  }
+  const tool = commandTool(entry.run);
+  if (!toolExists(tool, ctx.root)) {
+    return skip(`${tool} 없음`, `${label}(${tool} 없음)`);
+  }
+  if (/\bdocker\b/.test(entry.run) && !dockerRunning()) {
+    return skip('Docker 실행 안 됨', `${label}(Docker 없음)`);
+  }
+
+  const stop = printProgress(label);
+  const started = Date.now();
+  const timeoutMs = (Number(entry.timeoutSec) > 0 ? Number(entry.timeoutSec) : 1800) * 1000;
+  const { code, output } = await runShell(entry.run, ctx.root, timeoutMs);
+  stop();
+  check.durationMs = Date.now() - started;
+
+  if (code === 127) {
+    return skip('명령을 찾지 못함', `${label}(명령을 찾지 못함: ${tool})`);
+  }
+  if (code !== 0 && DOCKER_DOWN.test(output)) {
+    check.durationMs = Date.now() - started;
+    return skip('Docker 실행 안 됨', `${label}(Docker 없음)`);
+  }
+
+  let failures = [];
+  let counts = parseCounts(output);
+  if (isE2e) {
+    const parsed = e2eFailures(entry, ctx.root, started);
+    if (parsed.source === 'json') counts = { passed: parsed.passed, failed: parsed.failed };
+    for (const f of parsed.failures) {
+      const base = slug(f.title || f.testId);
+      failures.push({
+        testId: f.testId,
+        title: f.title,
+        message: f.message || '',
+        videoPath: copyMedia(f.video, ctx.mediaDir, base, '.webm', ctx.usedMedia, ctx.root),
+        screenshotPath: copyMedia(f.screenshot, ctx.mediaDir, base, '.png', ctx.usedMedia, ctx.root),
+      });
+    }
+  }
+  const passed = code === 0 && failures.length === 0;
+  if (!passed && failures.length === 0) {
+    failures.push({ testId: id, title: label, message: tail(output), videoPath: null, screenshotPath: null });
+  }
+  check.status = passed ? 'passed' : 'failed';
+  check.summary = summarize(counts, passed, code);
+  check.failures = passed ? [] : failures;
+  if (passed) {
+    console.log(ok(`${label}  ${check.summary}  ${dim(secs(check.durationMs))}`));
+  } else {
+    console.log(fail(`${label}  ${check.summary}  ${dim(secs(check.durationMs))}`));
+    for (const f of check.failures.slice(0, 5)) {
+      const first = cleanMessage(f.message, 200).split('\n')[0];
+      console.log(dim(`      ${f.testId === id ? '' : f.testId + ': '}${first}`));
+    }
+  }
+  return check;
+}
+
+function say(line) {
+  console.log(line);
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const cwdArg = argv.indexOf('--cwd');
+  const cwd = cwdArg >= 0 && argv[cwdArg + 1] ? path.resolve(argv[cwdArg + 1]) : process.cwd();
+  const root = findConfigRoot(cwd);
+  if (!root) {
+    say(tag(`${CONFIG_FILE}이 없어 검증할 것이 없습니다. DGS가 설치된 저장소에서 실행하세요.`));
+    return 2;
+  }
+  if (!isGitRepo(root)) {
+    say(tag('git 저장소가 아니어서 검증할 수 없습니다.'));
+    return 2;
+  }
+  const config = loadConfig(root);
+  if (!config) {
+    say(tag(`${CONFIG_FILE}을 읽을 수 없습니다. JSON 형식을 확인하세요.`));
+    return 2;
+  }
+
+  say(tag('검증 중'));
+  const startedAt = new Date();
+  let runId = makeRunId(startedAt);
+  const runsDir = path.join(root, '.dgs', 'runs');
+  for (let i = 1; fs.existsSync(path.join(runsDir, runId)); i++) {
+    runId = makeRunId(new Date(startedAt.getTime() + i * 1000));
+  }
+  const runDir = path.join(runsDir, runId);
+  const mediaDir = path.join(runDir, 'media');
+  fs.mkdirSync(mediaDir, { recursive: true });
+
+  const fingerprint = stateFingerprint(root);
+  const { files, base } = changedFiles(root, config.baseBranch);
+  const testGlobs = Array.isArray(config.testFileGlobs) ? config.testFileGlobs : [];
+  const notChecked = [];
+  if (config.baseBranch && !base) {
+    notChecked.push(`기준 브랜치(${config.baseBranch})를 찾지 못해 커밋하지 않은 변경만 대상으로 함`);
+  }
+  say(dim(`  바뀐 파일 ${files.length}개${base ? `, 기준 ${base.ref}` : ''}`));
+
+  const ctx = { root, files, notChecked, mediaDir, usedMedia: new Set(), index: 0 };
+  const verify = config.verify && typeof config.verify === 'object' ? config.verify : {};
+  const commands = Array.isArray(verify.commands) ? verify.commands : [];
+  if (!commands.length && !verify.e2e) notChecked.push('검사 목록이 설정에 없음');
+  const checks = [];
+  for (const entry of commands) {
+    ctx.index += 1;
+    checks.push(await runCheck(entry && typeof entry === 'object' ? entry : {}, ctx, false));
+  }
+  if (verify.e2e && typeof verify.e2e === 'object') {
+    checks.push(await runCheck(verify.e2e, ctx, true));
+  }
+
+  const result = checks.some((c) => c.status === 'failed') ? 'failed' : 'passed';
+  const finishedAt = new Date();
+  const run = {
+    schema: 1,
+    runId,
+    branch: currentBranch(root),
+    headSha: headSha(root),
+    startedAt: isoSeconds(startedAt),
+    finishedAt: isoSeconds(finishedAt),
+    changedFiles: files,
+    testFilesChanged: files.filter((f) => matchAny(f, testGlobs)),
+    checks,
+    notChecked,
+    result,
+  };
+  writeJson(path.join(runDir, 'run.json'), run);
+  try {
+    updateState(root, { lastVerify: { runId, fingerprint, result, finishedAt: run.finishedAt } });
+  } catch {}
+
+  for (const n of notChecked) say(dim(`  확인하지 못함: ${n}`));
+  if (run.testFilesChanged.length) say(dim(`  테스트 파일이 바뀜: ${run.testFilesChanged.length}개`));
+  const failedCount = checks.filter((c) => c.status === 'failed').length;
+  say(result === 'passed' ? tag('검증 통과') : tag(`검증 실패 (${failedCount}개 검사)`));
+  say(dim(`  기록: ${path.relative(root, path.join(runDir, 'run.json'))}`));
+  return result === 'passed' ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  main().then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e) => {
+      console.log(tag(`검증을 끝내지 못했습니다: ${String((e && e.message) || e).split('\n')[0]}`));
+      process.exitCode = 2;
+    },
+  );
+}
