@@ -1,0 +1,32 @@
+DGS (Dotio Guardrail System)
+Copyright (c) 2026 주식회사 도티오 (Dotio Inc.). All rights reserved.
+
+이 저장소는 누구나 볼 수 있게 공개되어 있지만, 오픈소스가 아닙니다.
+
+1. 도티오와 DGS 이용 계약을 맺은 고객은 계약 기간 동안, 계약에서 정한 저장소와
+   사람에 한해 이 저장소의 소프트웨어를 설치하고 사용할 수 있습니다.
+2. 그 밖의 사용, 복제, 수정, 파생물 제작, 재배포, 판매는 도티오의 서면 허락 없이
+   할 수 없습니다. 계약이 끝나면 설치한 사본을 지워야 합니다.
+3. 아래 4번의 오픈소스 부분을 빼면, 열람은 이 소프트웨어를 쓸 권리를 주지 않습니다.
+4. plugin/NOTICE 에 적힌 pstack 유래 부분(plugin/vendor/upstream/ 원본 포함)은
+   원래의 MIT 라이선스를 따릅니다. 이 라이선스는 그 부분의 MIT 권리를 줄이지 않습니다.
+5. 이 소프트웨어는 있는 그대로 제공되며, 계약에서 따로 정한 것 말고는 어떤 보증도 하지 않습니다.
+
+----------------------------------------------------------------------
+
+This repository is publicly visible but is not open source.
+
+1. Customers with a DGS service agreement with Dotio Inc. may install and use this
+   software during the agreement term, only for the repositories and people named
+   in the agreement.
+2. Any other use, copying, modification, derivative work, redistribution or sale
+   requires prior written permission from Dotio Inc. Installed copies must be
+   deleted when the agreement ends.
+3. Except for the open-source parts in item 4, viewing grants no right to use.
+4. The parts derived from pstack, listed in plugin/NOTICE (including the original
+   source in plugin/vendor/upstream/), remain under their MIT License. Nothing here
+   limits the rights the MIT License grants for those parts.
+5. The software is provided "as is", without warranty of any kind, except as the
+   agreement states.
+
+Contact: https://github.com/dotio-team

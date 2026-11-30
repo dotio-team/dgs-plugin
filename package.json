@@ -5,6 +5,6 @@
   "type": "module",
   "bin": { "dgs": "cli/bin/dgs.mjs" },
   "engines": { "node": ">=18" },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true
 }

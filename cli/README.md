@@ -11,7 +11,7 @@ gh auth setup-git
 npx -y github:dotio-team/dgs-plugin install
 ```
 
-`dotio-team/dgs-plugin` 은 비공개 배포 저장소입니다. 이 저장소 main 의 `plugin/`, `cli/` 가 `.github/workflows/sync-plugin-repo.yml` 로 자동 복사되고(고객사 폴더는 넣지 않음), 고객 GitHub 계정에 읽기 권한을 주면 위 명령이 됩니다. `--plugin-source` 를 주지 않으면 이 저장소에서 플러그인을 받습니다.
+`dotio-team/dgs-plugin` 은 공개 배포 저장소입니다(열람만 공개, 사용은 계약 고객만. `dist/plugin-repo/LICENSE`). 이 저장소 main 의 `plugin/`, `cli/` 가 `.github/workflows/sync-plugin-repo.yml` 로 자동 복사되고(고객사 폴더는 넣지 않음), 고객은 따로 권한을 받지 않아도 위 명령으로 설치합니다. 올리기 전에 `scripts/build-plugin-repo.sh` 가 고객사 이름을 찾으면 멈춥니다. `--plugin-source` 를 주지 않으면 이 저장소에서 플러그인을 받습니다.
 
 | 명령 | 하는 일 |
 | --- | --- |
