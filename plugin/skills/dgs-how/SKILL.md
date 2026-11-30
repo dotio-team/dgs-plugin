@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 # How
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Explore the codebase to answer "how does X work?" questions.
 
 If the scope is ambiguous, state your interpretation and explore. The user can redirect.

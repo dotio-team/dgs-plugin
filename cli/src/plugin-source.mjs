@@ -26,9 +26,19 @@ function splitRef(arg) {
   return i > 0 ? { base: arg.slice(0, i), ref: arg.slice(i + 1) } : { base: arg, ref: undefined };
 }
 
-/** 상태 표시줄 스크립트 위치를 모를 때(원격 설치) 캐시 폴더에서 찾는 셸 명령. */
+/**
+ * 상태 표시줄 스크립트 위치를 모를 때(원격 설치) claude 의 설치 기록(installed_plugins.json)에서 찾는 셸 명령.
+ * 캐시 폴더에는 지난 버전이 남고 폴더 이름 순서가 버전 순서가 아니어서 기록을 따른다.
+ * 지금 폴더가 속한 저장소의 기록을 먼저 쓰고, 없으면 마지막 기록을 쓴다.
+ */
 export function cacheStatusLineScript(marketplace, plugin) {
-  return `"$(ls -d "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/${marketplace}/${plugin}/*/ 2>/dev/null | tail -n 1)scripts/statusline.mjs"`;
+  const js = 'const fs=require("fs"),os=require("os"),path=require("path");'
+    + 'const d=process.env.CLAUDE_CONFIG_DIR||path.join(os.homedir(),".claude");let e=[];'
+    + `try{e=JSON.parse(fs.readFileSync(path.join(d,"plugins","installed_plugins.json"),"utf8")).plugins[${JSON.stringify(`${plugin}@${marketplace}`)}]||[]}catch{}`
+    + 'const c=process.cwd()+path.sep;'
+    + 'const m=e.filter((x)=>x.projectPath&&c.startsWith(x.projectPath+path.sep)).sort((a,b)=>b.projectPath.length-a.projectPath.length);'
+    + 'const p=(m[0]||e[e.length-1]||{}).installPath;if(p)process.stdout.write(path.join(p,"scripts","statusline.mjs"))';
+  return `"$(node -e '${js}' 2>/dev/null)"`;
 }
 
 /**

@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 # Type System Discipline
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Make the compiler reject impossible states, mismatched primitives, and unhandled variants.
 
 - **Brand semantic primitives.** If two arguments share a primitive type but mean different things, give each its own type. Validate once at creation.

@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 # Swarm
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 ## Start
 
 Open a todolist with one entry per phase before launching anything.

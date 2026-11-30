@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 # Show me your work
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Keep one canonical log.
 
 ## The format

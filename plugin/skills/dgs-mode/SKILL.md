@@ -23,8 +23,6 @@ This block is DGS's own. When it disagrees with anything below it, follow this b
 
 # DGS mode
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `dgs-agent` prompt.
 
 ## Non-negotiables

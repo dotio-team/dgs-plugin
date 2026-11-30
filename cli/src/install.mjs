@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkAll, requiredFailed } from './prereqs.mjs';
 import { DEFAULT_PLUGIN_SOURCE, inspectSource, materialize, statusLineCommand, SourceError } from './plugin-source.mjs';
-import { applyInstall, SettingsError } from './settings.mjs';
+import { applyInstall, saveBackup, backupFileFor, SettingsError } from './settings.mjs';
 import { ensureGitignore } from './gitignore.mjs';
 import { ensureModels } from './models.mjs';
 import { okLine, failLine, noteLine, hintLine, tag, dim } from './ui.mjs';
@@ -22,12 +22,16 @@ export function printChecks(ctx, results) {
 
 const readJsonLoose = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
-/** claude 가 이미 알고 있는 마켓플레이스/설치 기록인지. 형식을 확정하지 못해 느슨하게 본다. */
-export function claudeKnows(claudeDir, { marketplaceName, pluginId }) {
+const sortedJson = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+
+/** claude 가 이미 알고 있는 마켓플레이스/설치 기록인지. 마켓플레이스는 같은 출처로 등록된 경우만 안다고 본다. */
+export function claudeKnows(claudeDir, { marketplaceName, marketplaceSource, pluginId }) {
   const km = readJsonLoose(path.join(claudeDir, 'plugins', 'known_marketplaces.json'));
   const ip = readJsonLoose(path.join(claudeDir, 'plugins', 'installed_plugins.json'));
+  const entry = km && km[marketplaceName];
   return {
-    marketplace: Boolean(km && JSON.stringify(km).includes(`"${marketplaceName}"`)),
+    marketplace: Boolean(entry && (!marketplaceSource || sortedJson(entry.source) === sortedJson(marketplaceSource))),
     plugin: Boolean(ip && JSON.stringify(ip).includes(`"${pluginId}"`)),
   };
 }
@@ -52,8 +56,14 @@ export async function runInstall(ctx, opts = {}) {
     ctx.out(failLine('설치를 이어갈 수 없습니다', '고객 저장소 폴더 안에서 다시 실행해 주세요'));
     return { code: 1, changed: false };
   }
+  if (!results.find((r) => r.id === 'node').ok) {
+    ctx.out('');
+    ctx.out(failLine('설치를 이어갈 수 없습니다', `Node.js 18 이상이 필요합니다. 지금은 v${String(ctx.nodeVersion).replace(/^v/, '')} 입니다`));
+    ctx.out(hintLine('설치: brew install node  그다음 터미널을 새로 열고 같은 명령을 다시 실행해 주세요'));
+    return { code: 1, changed: false };
+  }
   const claudeOk = results.find((r) => r.id === 'claude').ok;
-  const missingRequired = requiredFailed(results).filter((r) => r.id !== 'git');
+  const missingRequired = requiredFailed(results).filter((r) => r.id !== 'git' && r.id !== 'node');
   if (missingRequired.length) {
     ctx.out(dim('  위 빠진 것은 나중에 채워도 됩니다. 가능한 부분까지 먼저 설치합니다.'));
   }
@@ -85,6 +95,33 @@ export async function runInstall(ctx, opts = {}) {
     const copied = materialize(spec);
     if (copied) changed = true;
 
+    // claude 가 설정 파일을 고치기 전에 원래 내용을 저장소 밖에 보관한다
+    const backup = saveBackup(settingsFile, backupFileFor(ctx.dgsHome, settingsFile), spec);
+
+    // claude CLI 로 실제 설치 (marketplace add, install). 실패하면 설정 파일을 건드리지 않고 멈춘다.
+    const env = { CLAUDE_CONFIG_DIR: ctx.claudeDir };
+    const manual = `직접 실행: claude plugin marketplace add ${spec.addArg}  그다음  claude plugin install ${spec.pluginId} --scope ${scope}`;
+    let cliChanged = false;
+    if (claudeOk) {
+      const known = claudeKnows(ctx.claudeDir, spec);
+      const steps = [];
+      if (!known.marketplace) steps.push(['마켓플레이스 등록', ['plugin', 'marketplace', 'add', spec.addArg]]);
+      if (!known.plugin) steps.push(['플러그인 설치', ['plugin', 'install', spec.pluginId, '--scope', scope]]);
+      for (const [label, args] of steps) {
+        const r = ctx.exec('claude', args, { cwd: root, env, timeout: 120000 });
+        if (r.error || r.status !== 0) {
+          ctx.out(failLine('Claude Code 플러그인', `${label} 실패`));
+          ctx.out(hintLine((r.stderr || r.stdout || String(r.error || '')).trim().split('\n')[0]));
+          ctx.out(hintLine(manual));
+          ctx.out('');
+          ctx.out(failLine('설치를 마치지 못했습니다', '위 문제를 해결한 뒤 다시 실행해 주세요'));
+          return { code: 1, changed };
+        }
+        cliChanged = true;
+      }
+    }
+    if (cliChanged) changed = true;
+
     // (3)+(4) 설정 파일: 마켓플레이스, 플러그인 켜기, 상태 표시줄
     const res = applyInstall(settingsFile, {
       marketplaceName: spec.marketplaceName,
@@ -96,39 +133,16 @@ export async function runInstall(ctx, opts = {}) {
     const slChanged = res.changes.includes('statusLine');
     if (res.status !== 'unchanged') changed = true;
 
-    // claude CLI 로 실제 설치 (marketplace add, install)
-    const env = { CLAUDE_CONFIG_DIR: ctx.claudeDir };
-    const known = claudeKnows(ctx.claudeDir, spec);
-    let cliNote = '';
-    let cliChanged = false;
     if (!claudeOk) {
-      cliNote = 'claude 가 없어 설정만 해 두었습니다. claude 를 설치한 뒤 다시 실행해 주세요';
-    } else {
-      if (!known.marketplace) {
-        const r = ctx.exec('claude', ['plugin', 'marketplace', 'add', spec.addArg], { cwd: root, env, timeout: 120000 });
-        if (r.error || r.status !== 0) {
-          cliNote = `마켓플레이스 등록 실패: ${(r.stderr || r.stdout || String(r.error || '')).trim().split('\n')[0]}`;
-        } else cliChanged = true;
-      }
-      if (!cliNote && !known.plugin) {
-        const r = ctx.exec('claude', ['plugin', 'install', spec.pluginId, '--scope', scope], { cwd: root, env, timeout: 120000 });
-        if (r.error || r.status !== 0) {
-          cliNote = `플러그인 설치 실패: ${(r.stderr || r.stdout || String(r.error || '')).trim().split('\n')[0]}`;
-        } else cliChanged = true;
-      }
-    }
-    if (cliChanged) changed = true;
-
-    if (cliNote) {
       ctx.out(noteLine('Claude Code 플러그인', ''));
-      ctx.out(hintLine(cliNote));
-      ctx.out(hintLine(`직접 실행: claude plugin marketplace add ${spec.addArg}  그다음  claude plugin install ${spec.pluginId} --scope ${scope}`));
+      ctx.out(hintLine('claude 가 없어 설정만 해 두었습니다. claude 를 설치한 뒤 다시 실행해 주세요'));
+      ctx.out(hintLine(manual));
     } else if (pluginChanged || cliChanged || copied) {
       ctx.out(okLine('Claude Code 플러그인 설치', `${spec.pluginId} · ${relSettings}`));
     } else {
       ctx.out(okLine('Claude Code 플러그인 설치', '이미 되어 있음'));
     }
-    if (res.backup) ctx.out(hintLine(`원래 설정은 ${path.relative(root, res.backup)} 로 한 번 보관했습니다.`));
+    if (backup) ctx.out(hintLine(`원래 설정은 ${backup} 에 보관했습니다.`));
 
     if (res.notes.includes('statusLine-kept')) {
       ctx.out(noteLine('상태 표시줄', '이미 다른 상태 표시줄이 있어 그대로 두었습니다'));

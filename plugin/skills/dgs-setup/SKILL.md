@@ -7,8 +7,6 @@ description: Configure which models DGS uses per role and at what reasoning budg
 
 # Setup DGS
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Write `~/.claude/rules/dgs-models.md`, an always-applied rule that sets DGS's model per role.
 
 ## Steps

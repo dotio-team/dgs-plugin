@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 # Technical writing
 
-To run another skill this file names, Read its `SKILL.md` in the sibling folder (`../<name>/SKILL.md`) and follow it. The Skill tool refuses these skills.
-
 Write so a tired engineer understands on the first read.
 
 - Cut every word that does no work.

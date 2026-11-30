@@ -32,12 +32,12 @@ npx -y github:dotio-team/dgs-plugin install
 
 두 번째 실행부터는 아무것도 바꾸지 않고 "이미 모두 설치되어 있어서 바꾼 것이 없습니다"라고 알립니다.
 
-1. 프로젝트 설정 파일에 세 가지를 합칩니다(다른 키는 그대로, 처음 바꿀 때 `.bak` 한 번 보관, JSON 이 깨져 있으면 아무것도 쓰지 않고 멈춤).
+1. 프로젝트 설정 파일에 세 가지를 합칩니다(다른 키와 들여쓰기는 그대로, 임시 파일에 쓴 뒤 바꿔 넣음, DGS 항목이 없을 때의 원래 내용은 저장소 밖 `$DGS_HOME/backups/` 에 보관하고 uninstall 때 지움, JSON 이 깨져 있으면 아무것도 쓰지 않고 멈춤).
    - `extraKnownMarketplaces["dotio-dgs"]`: 플러그인이 들어 있는 마켓플레이스 위치
    - `enabledPlugins["dgs@dotio-dgs"]: true`
    - `statusLine`: 플러그인의 `scripts/statusline.mjs` 를 실행. 이미 다른 상태 표시줄이 있으면 덮어쓰지 않고 알립니다.
    - 저장 위치: git 주소로 설치하면 공용 `.claude/settings.json`, 내 컴퓨터의 폴더로 설치하면 `.claude/settings.local.json`(경로가 컴퓨터마다 다르기 때문). `--scope` 로 바꿀 수 있습니다.
-2. `claude plugin marketplace add`, `claude plugin install dgs@dotio-dgs --scope <project|local>` 을 실행합니다. Claude Code 가 `~/.claude/plugins/` 아래에 기록을 남깁니다(`--claude-dir` 를 주면 `CLAUDE_CONFIG_DIR` 로 그 폴더에 남깁니다). 이미 기록이 있으면 실행하지 않습니다.
+2. `claude plugin marketplace add`, `claude plugin install dgs@dotio-dgs --scope <project|local>` 을 실행합니다. Claude Code 가 `~/.claude/plugins/` 아래에 기록을 남깁니다(`--claude-dir` 를 주면 `CLAUDE_CONFIG_DIR` 로 그 폴더에 남깁니다). 같은 출처의 마켓플레이스 기록과 플러그인 설치 기록이 이미 있으면 실행하지 않고, 같은 이름의 마켓플레이스가 다른 출처로 등록되어 있으면 다시 등록합니다. 둘 중 하나라도 실패하면 설정 파일을 쓰지 않고 1 로 끝납니다. 그래서 이 단계가 1번보다 먼저 돕니다.
 3. 로컬 플러그인 폴더(마켓플레이스 파일이 없는 폴더)는 `$DGS_HOME/marketplaces/dotio-dgs/` 로 복사하고 `marketplace.json` 을 만듭니다. 플러그인 폴더 자체는 건드리지 않습니다.
 4. `.gitignore` 에 `.dgs/` 를 추가합니다(로컬 범위면 `.claude/settings.local.json` 도).
 5. `<Claude Code 설정 폴더>/rules/dgs-models.md`(기본 `~/.claude/rules/`, `--claude-dir` 를 주면 그 폴더)가 없으면 역할별 모델 기본값으로 만듭니다. 이미 있으면 건드리지 않습니다. 첫 줄은 "dgs install 이 썼다"는 표식 주석이고, `dgs uninstall` 은 첫 줄이 이 표식일 때만 지웁니다. 기본값은 코드와 판단 역할(feature, refactoring / bug-fix / perf-issue / hillclimb / judgment and prose) `opus xhigh`, swarm workers `opus high`, 다양성 심사석(arena runners, arena cross-judge pool, interrogate reviewers) `inherit-parent` 입니다. `--setup-models` 를 주면 이어서 `claude -p "/dgs:dgs-setup"` 을 실행해 쓸 수 있는 모델을 감지해 다시 정합니다.
@@ -63,7 +63,7 @@ npx -y github:dotio-team/dgs-plugin install
 
 ## 아직 확정하지 못한 것
 
-- `statusLine.command` 에서 `${CLAUDE_PLUGIN_ROOT}` 를 쓸 수 있다는 문서를 찾지 못했습니다. 그래서 로컬 설치는 플러그인 스크립트의 절대 경로를, git 설치는 `$CLAUDE_CONFIG_DIR/plugins/cache/dotio-dgs/dgs/*/` 에서 가장 새 폴더를 찾는 셸 식을 씁니다. 캐시 폴더 구조는 문서의 설명(`cache/<마켓플레이스>/<플러그인>/<버전>/`)에 따랐습니다. `CLAUDE_CODE_PLUGIN_CACHE_DIR` 로 캐시 위치를 바꾼 컴퓨터에서는 맞지 않을 수 있습니다.
+- `statusLine.command` 에서 `${CLAUDE_PLUGIN_ROOT}` 를 쓸 수 있다는 문서를 찾지 못했습니다. 그래서 로컬 설치는 플러그인 스크립트의 절대 경로를, git 설치는 `$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json` 에서 지금 저장소의 `installPath` 를 읽는 셸 식을 씁니다(없으면 마지막 기록). 캐시에는 지난 버전 폴더도 남고 폴더 이름 순서가 버전 순서가 아니어서 폴더 목록으로 고르지 않습니다. 이 파일은 Claude Code 내부 기록이라 형식이 바뀌면 맞지 않을 수 있습니다.
 - git 주소 설치는 그 저장소 루트에 `.claude-plugin/marketplace.json`(마켓플레이스 이름 `dotio-dgs`, 플러그인 이름 `dgs`)이 있어야 합니다. 이 도구는 그 이름을 전제로 합니다.
 - `known_marketplaces.json`, `installed_plugins.json` 의 내부 형식은 문서에 없어서, 이름이 들어 있는지만 느슨하게 봅니다(멱등 판단용).
 - 시험은 Claude Code 2.1.327 로 로컬 폴더 설치까지 확인했습니다. git 주소 설치는 실제 저장소로 확인하지 않았습니다.
