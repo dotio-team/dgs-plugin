@@ -90,6 +90,7 @@ export function buildContext({ config, skills, pending, branch }) {
     ? `보호 경로(${protectedPaths.join(', ')})는 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.`
     : '배포 설정, 워크플로, dgs.config.json은 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.');
   rules.push('테스트를 지우거나 약하게 바꿔서 통과시키지 않습니다. 실패는 원인에서 고칩니다.');
+  rules.push(`판정을 통과한 변경은 개발 서버까지 자동으로 나갑니다. 운영은 사람이 개발 서버에서 확인한 뒤 승인해야 나갑니다. 사용자가 "운영에 내보내줘"라고 하면 Read 도구로 ${path.join(PLUGIN_ROOT, 'skills', 'dgs-release', 'SKILL.md')} 를 열고 따릅니다.`);
   rules.push(`끝내기 전에 검증을 돌립니다: ${scriptCommand('verify.mjs')} . 실패하면 고치고 다시 돌린 뒤 보고서를 만듭니다: ${scriptCommand('report.mjs')}`);
   if (maxLines) rules.push(`변경은 작게 유지합니다(바뀐 줄 ${maxLines}줄 이하). 요청에 없는 정리나 개선은 하지 않습니다.`);
   rules.push(`PR이 판정에서 거절되면 ${scriptCommand('rework.mjs')} 로 사유를 받아 고칩니다.`);
