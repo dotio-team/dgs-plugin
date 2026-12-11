@@ -16,7 +16,7 @@ import {
   PLUGIN_ROOT,
 } from '../scripts/lib/repo.mjs';
 import { changeSize, thresholds, overThreshold } from '../scripts/lib/size.mjs';
-import { choiceQuestion, modeCommand } from './user-prompt-submit.mjs';
+import { NO_ASK, modeCommand } from './user-prompt-submit.mjs';
 
 export function modeGate({ session, size, thresholds: th, pluginRoot = PLUGIN_ROOT, sessionId = null }) {
   if (!overThreshold(size, th)) return null;
@@ -28,10 +28,10 @@ export function modeGate({ session, size, thresholds: th, pluginRoot = PLUGIN_RO
 
 export function modeGateReason(pluginRoot, sessionId) {
   return [
-    '[DGS] 규모가 큰 작업인데 진행 방식을 묻지 않았습니다. 아직 끝내지 마세요.',
-    `1. AskUserQuestion으로 사용자에게 한 번 물어보세요. ${choiceQuestion()}`,
-    `2. 고른 결과를 기록합니다. DGS Mode: ${modeCommand(pluginRoot, 'mode', sessionId)} , 바로 진행: ${modeCommand(pluginRoot, 'fast', sessionId)}`,
-    `3. DGS Mode를 고르면 Read 도구로 ${pluginRoot}/skills/dgs-mode/SKILL.md 를 열고 지금까지 한 변경을 그 기준으로 점검합니다. 질문 도구가 없는 실행(-p)이면 묻지 말고 DGS Mode로 점검합니다.`,
+    '[DGS] 규모가 큰 작업인데 진행 방식을 정하지 않았습니다. 아직 끝내지 마세요.',
+    NO_ASK,
+    `1. DGS Mode를 기록합니다: ${modeCommand(pluginRoot, 'mode', sessionId)}`,
+    `2. Read 도구로 ${pluginRoot}/skills/dgs-mode/SKILL.md 를 열고 지금까지 한 변경을 그 기준으로 점검합니다.`,
   ].join('\n');
 }
 

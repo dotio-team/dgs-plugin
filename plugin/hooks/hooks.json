@@ -1,5 +1,5 @@
 {
-  "description": "DGS: 세션 시작 규칙, 판정 건너뛰는 명령 막기, 큰 작업이면 DGS Mode 진행 방식 질문, 변경 크기 감시, 끝내기 전 검증",
+  "description": "DGS: 세션 시작 규칙, 판정 건너뛰는 명령 막기, 큰 작업이면 DGS Mode 진행(묻지 않음), 변경 크기 감시, 끝내기 전 검증",
   "hooks": {
     "SessionStart": [
       {

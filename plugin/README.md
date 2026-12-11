@@ -11,9 +11,9 @@
 | `.claude-plugin/plugin.json` | 플러그인 이름 `dgs`, 버전 0.1.0 |
 | `hooks/hooks.json` | 아래 네 훅을 등록 |
 | `hooks/session-start.mjs` | 세션이 열릴 때(startup, resume, clear, compact) DGS 기본 규칙과 `skills/*/SKILL.md`의 이름·설명 목록을 에이전트 맥락에 넣는다. `disable-model-invocation: true` 스킬(원문에서 생성한 스킬)은 목록에서 뺀다. `.dgs/rework/`에 마지막 검증보다 새 거절 사유가 있으면 재작업부터 하라고 알린다 |
-| `hooks/user-prompt-submit.mjs` | 요청마다 "큰 작업인지" 판단 기준과 진행 방식 질문("DGS Mode로 진행 (추천)" / "바로 진행")을 넣는다. 입력이 `/dgs:dgs-mode`로 시작하면 이 세션을 DGS Mode로 기록한다 |
-| `hooks/post-tool-use.mjs` | `Read`가 `skills/dgs-mode/SKILL.md`를 열면 DGS Mode로 기록한다. `Edit`, `Write`, `MultiEdit`, `NotebookEdit` 뒤에는 변경 크기를 세어 기준을 처음 넘으면 진행 방식을 다시 묻게 한다 |
-| `hooks/stop.mjs` | 크기 기준을 넘었는데 진행 방식 선택 기록이 없으면 한 번 막는다. 그다음 기존대로 마지막으로 통과한 검증 이후 작업 트리가 바뀌었으면 종료를 막고 검증, 수정, 보고서 재생성을 지시한다 |
+| `hooks/user-prompt-submit.mjs` | 요청마다 "큰 작업인지" 판단 기준을 넣고, 사용자에게 묻지 말고 에이전트가 직접 DGS Mode나 바로 진행을 정해 기록하게 한다. 입력이 `/dgs:dgs-mode`로 시작하면 이 세션을 DGS Mode로 기록한다 |
+| `hooks/post-tool-use.mjs` | `Read`가 `skills/dgs-mode/SKILL.md`를 열면 DGS Mode로 기록한다. `Edit`, `Write`, `MultiEdit`, `NotebookEdit` 뒤에는 변경 크기를 세어 기준을 처음 넘으면 묻지 말고 DGS Mode로 바꾸게 한다 |
+| `hooks/stop.mjs` | 크기 기준을 넘었는데 진행 방식 기록이 없으면 한 번 막고 DGS Mode로 점검하게 한다. 그다음 기존대로 마지막으로 통과한 검증 이후 작업 트리가 바뀌었으면 종료를 막고 검증, 수정, 보고서 재생성을 지시한다 |
 | `scripts/verify.mjs` | `dgs.config.json`의 검사를 돌리고 `.dgs/runs/<runId>/run.json`을 쓴다 |
 | `scripts/rework.mjs` | 현재 브랜치 PR의 최신 `dgs-verdict` 블록을 읽어 `.dgs/rework/round-<n>.json`에 저장하고 사유를 보여 준다 |
 | `scripts/mode.mjs` | 진행 방식 선택을 기록한다: `node mode.mjs mode|fast [--session <id>]` |
@@ -41,17 +41,17 @@
 
 ### 요청마다 진행 방식 판단
 - 빈 입력, `/`로 시작하는 다른 명령, 이미 DGS Mode인 세션은 아무것도 넣지 않는다.
-- 그 밖에는 판단 기준(파일 2개 이상, 데이터 구조·API 변경, 원인 모르는 버그, 계산·결제·예약·권한, 새 화면·흐름, 모호한 요청)과 질문 문구, 선택 기록 명령(`mode.mjs ... --session <세션 id>`), `dgs-mode` SKILL.md 경로를 넣는다. 질문 도구가 없는 `-p` 실행에서는 묻지 않고 DGS Mode로 진행하라고 한다.
+- 그 밖에는 판단 기준(파일 2개 이상, 데이터 구조·API 변경, 원인 모르는 버그, 계산·결제·예약·권한, 새 화면·흐름, 모호한 요청), 기록 명령(`mode.mjs ... --session <세션 id>`), `dgs-mode` SKILL.md 경로를 넣는다. 진행 방식은 사용자에게 묻지 않는다. 사용자는 개발자가 아니므로 에이전트가 정한다(2026-12-11 도티오 결정).
 
 ### 변경 크기 감시
 - 기준: 파일 3개 이상 또는 바뀐 줄 80줄 이상. `dgs.config.json`의 `mode.escalate.files`, `mode.escalate.lines`로 바꾼다.
 - 셈: 기준 브랜치(없으면 `origin/<base>`)와 HEAD의 merge-base 대비 `git diff --numstat`의 더한 줄과 지운 줄, 추적 안 된 파일의 줄 수. `.dgs/`, 잠금 파일, 바이너리는 뺀다. 기준 브랜치를 못 찾으면 커밋 안 된 변경만 센다.
-- DGS Mode가 아닌 세션에서 기준을 처음 넘으면 한 번만 다시 묻게 한다("바로 진행"을 골랐어도 한 번).
+- DGS Mode가 아닌 세션에서 기준을 처음 넘으면 한 번만 DGS Mode로 바꾸게 한다("바로 진행"을 기록했어도 한 번).
 - 서브에이전트 안의 도구 호출(훅 입력에 `agent_id`가 있음)은 기록하지 않는다.
 - 세션 상태는 `.dgs/state.json`의 `modeSessions.<session_id>`에 `choice`, `active`, `escalated`, `stopAsked`, `at`으로 남는다. 24시간 지난 항목은 쓸 때 지운다. 쓰기는 임시 파일 + rename.
 
 ### 종료
-- 먼저: 크기 기준을 넘었고 이 세션에 진행 방식 선택 기록이 없으면 "규모가 큰 작업인데 진행 방식을 묻지 않았습니다"로 한 번 막는다("바로 진행"을 골랐으면 막지 않음).
+- 먼저: 크기 기준을 넘었고 이 세션에 진행 방식 기록이 없으면 "규모가 큰 작업인데 진행 방식을 정하지 않았습니다"로 한 번 막고 DGS Mode로 점검하게 한다("바로 진행"을 기록했으면 막지 않음).
 - 허용: 설정 없음, git 저장소 아님, `stop_hook_active`가 true, 기준 브랜치 대비 바뀐 파일 없음, 지금 상태(HEAD, `git diff HEAD`, 추적 안 된 파일 내용의 해시)가 이미 통과한 검증과 같음, 같은 상태로 이미 한 번 막았음.
 - 그 밖에는 `{"decision":"block","reason":"..."}`로 막는다. 한 상태는 한 번만 막으므로 끝없이 막지 않는다.
 - 상태 해시와 마지막 결과는 `.dgs/state.json`에 둔다(`runs/` 회차 폴더에는 `run.json`과 `media/`만 둔다는 약속을 지키기 위해 따로 둠).
@@ -136,7 +136,7 @@ claude --plugin-dir /절대/경로/DOTIO_DGS/plugin
 
 세션 안에서 확인할 것:
 1. 첫 응답 전에 DGS 규칙이 들어갔는지: `claude --debug` 로그에서 SessionStart 훅 출력 확인.
-2. "결제 금액 계산이 이상해요"라고 보내면 에이전트가 "DGS Mode로 진행 (추천)" 질문을 한 번 보여 주고, 고르면 `skills/dgs-mode/SKILL.md`를 읽는다. 상태 표시줄에 `DGS Mode`가 붙는다.
+2. "결제 금액 계산이 이상해요"라고 보내면 에이전트가 묻지 않고 큰 작업으로 판단해 DGS Mode를 기록하고 `skills/dgs-mode/SKILL.md`를 읽는다. 상태 표시줄에 `DGS Mode`가 붙는다.
 3. 파일을 바꾸게 한 뒤 끝내려 하면 종료 훅이 막고 `verify.mjs`를 돌리게 한다.
 
 훅만 따로 시험하려면 stdin에 JSON을 넣는다.

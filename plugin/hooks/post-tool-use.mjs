@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_ROOT, readStdinJson, findConfigRoot, loadConfig, isGitRepo, markMode, sessionMode } from '../scripts/lib/repo.mjs';
 import { changeSize, thresholds, overThreshold } from '../scripts/lib/size.mjs';
-import { choiceQuestion, modeCommand } from './user-prompt-submit.mjs';
+import { NO_ASK, modeCommand } from './user-prompt-submit.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MODE_SKILL = path.join('skills', 'dgs-mode', 'SKILL.md');
@@ -18,11 +18,10 @@ export function isModeSkill(file, cwd) {
 export function escalateText(pluginRoot, sessionId) {
   const skill = path.join(pluginRoot, 'skills', 'dgs-mode', 'SKILL.md');
   return [
-    '[DGS] 변경이 처음 판단보다 커졌습니다. 다음 작업 전에 사용자에게 AskUserQuestion으로 진행 방식을 한 번 물어보세요.',
-    choiceQuestion(),
-    `고른 결과는 바로 기록하세요. DGS Mode: ${modeCommand(pluginRoot, 'mode', sessionId)} , 바로 진행: ${modeCommand(pluginRoot, 'fast', sessionId)}`,
-    `DGS Mode를 고르면 Read 도구로 ${skill} 를 열고, 지금까지 한 변경을 그 플레이북 기준으로 점검한 뒤 이어서 진행하세요.`,
-    '질문 도구가 없는 실행(-p)에서는 묻지 말고 DGS Mode로 진행하세요.',
+    '[DGS] 변경이 처음 판단보다 커졌습니다. 다음 작업 전에 DGS Mode로 바꾸세요.',
+    NO_ASK,
+    `1. DGS Mode를 기록합니다: ${modeCommand(pluginRoot, 'mode', sessionId)}`,
+    `2. Read 도구로 ${skill} 를 열고, 지금까지 한 변경을 그 플레이북 기준으로 점검한 뒤 이어서 진행하세요.`,
   ].join('\n');
 }
 
