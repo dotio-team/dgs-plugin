@@ -668,31 +668,6 @@ export function inlineMedia(html, reportDir) {
 
 // ---------- PDF ----------
 
-// 슬랙이나 메일로 그대로 보낼 수 있게 이미지가 들어간 PDF 한 파일로도 만든다. 고객 저장소의 playwright 를 쓴다.
-const PDF_SCRIPT = `
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const req = createRequire(path.join(process.cwd(), 'package.json'));
-const load = (name) => { try { return req(name); } catch { return null; } };
-const { chromium } = load('playwright') || load('@playwright/test') || (() => { throw new Error('playwright 또는 @playwright/test 를 찾지 못했습니다'); })();
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage();
-  await page.goto(process.env.DGS_HTML, { waitUntil: 'networkidle' });
-  await page.evaluate(() => Promise.all([...document.images].map((img) => (img.loading = 'eager', img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; })))));
-  await page.pdf({ path: process.env.DGS_PDF, format: 'A4', printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
-} finally {
-  await browser.close();
-}
-`;
-
-export function writePdf({ repoDir, htmlFile, pdfFile, run = spawnSync }) {
-  const cwd = findPlaywrightDir(repoDir, (loadConfig(repoDir) || {}).compare?.playwrightDir);
-  const env = { ...process.env, DGS_HTML: pathToFileURL(htmlFile).href, DGS_PDF: pdfFile };
-  const r = run(process.execPath, ['--input-type=module', '-e', PDF_SCRIPT], { cwd, env, encoding: 'utf8', timeout: 180000 });
-  return r.status === 0 && fs.existsSync(pdfFile);
-}
-
 // ---------- CLI ----------
 
 function parseArgs(argv) {
@@ -729,10 +704,8 @@ export function main(argv = process.argv.slice(2)) {
   const file = path.join(reportDir, 'index.html');
   fs.writeFileSync(file, inlineMedia(renderHtml(model), reportDir));
   console.log(`◆ DOTIO 보고서를 만들었습니다: ${file}`);
-  const pdf = path.join(reportDir, 'report.pdf');
-  fs.rmSync(pdf, { force: true });
-  if (writePdf({ repoDir, htmlFile: file, pdfFile: pdf })) console.log(`◆ DOTIO 공유용 PDF(이미지 포함 한 파일, 슬랙·메일에 그대로 올림): ${pdf}`);
-  else console.log('◆ DOTIO 공유용 PDF는 만들지 못했습니다(이 저장소에 playwright 가 없음). index.html 은 이미지가 들어간 한 파일이라 그대로 보내면 됩니다.');
+  // 예전 버전이 만들던 PDF 는 지운다. index.html 이 이미지가 들어간 한 파일이라 그대로 보내면 된다.
+  fs.rmSync(path.join(reportDir, 'report.pdf'), { force: true });
   if (opts.open) {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     const args = process.platform === 'win32' ? ['/c', 'start', '', file] : [file];

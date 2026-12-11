@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { chooseTier, commandsFor } from './lib/tier.mjs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -21,6 +22,15 @@ import { parseJsonReport, scanResultsDir, parseCounts, summarize, cleanMessage }
 
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 const DOCKER_DOWN = /Cannot connect to the Docker daemon|Is the docker daemon running|Could not find a valid Docker environment|docker: command not found|error during connect.*docker/i;
+
+/** 바뀐 파일마다 상태(M, A, D, R)와 더하고 뺀 줄 수. 커밋하지 않은 새 파일은 A 다. */
+export function fileStats(root, base, files) {
+  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout || '';
+  if (!base) return files.map((p) => ({ path: p, status: 'A' }));
+  const status = new Map(git(['diff', '--name-status', '--no-renames', base.mergeBase, '--']).split('\n').filter(Boolean).map((l) => { const [st, ...rest] = l.split('\t'); return [rest.join('\t'), st[0]]; }));
+  const lines = new Map(git(['diff', '--numstat', '--no-renames', base.mergeBase, '--']).split('\n').filter(Boolean).map((l) => { const [a, d, ...rest] = l.split('\t'); return [rest.join('\t'), { additions: Number(a) || 0, deletions: Number(d) || 0, binary: a === '-' }]; }));
+  return files.map((p) => ({ path: p, status: status.get(p) ?? 'A', ...(lines.get(p) ?? {}) }));
+}
 
 function pad(n) {
   return String(n).padStart(2, '0');
@@ -289,7 +299,11 @@ export async function main(argv = process.argv.slice(2)) {
 
   const ctx = { root, files, notChecked, mediaDir, usedMedia: new Set(), index: 0 };
   const verify = config.verify && typeof config.verify === 'object' ? config.verify : {};
-  const commands = Array.isArray(verify.commands) ? verify.commands : [];
+  // 판정 서버와 같은 규칙으로 빠른 검증(light)인지 정한다. 바뀐 부분만 테스트하는 명령은 DGS_BASE_SHA 를 기준으로 쓴다.
+  const { tier, why } = chooseTier(fileStats(root, base, files), verify.light, (f, globs) => matchAny(f, globs));
+  if (base) process.env.DGS_BASE_SHA = base.mergeBase;
+  const commands = commandsFor(Array.isArray(verify.commands) ? verify.commands : [], tier);
+  if (tier === 'light') say(dim(`  작은 변경(${why})이라 빠르게 검증합니다(바뀐 부분의 테스트만)`));
   if (!commands.length && !verify.e2e) notChecked.push('검사 목록이 설정에 없음');
   const checks = [];
   for (const entry of commands) {

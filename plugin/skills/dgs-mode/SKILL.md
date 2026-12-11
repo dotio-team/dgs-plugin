@@ -23,6 +23,7 @@ This block is DGS's own. When it disagrees with anything below it, follow this b
 - When you enter this mode, run `node <plugin>/scripts/mode.mjs mode`, where `<plugin>` is the folder two levels above this skill's folder. If the DGS context gave you that command with `--session`, run it as given.
 - Before you finish, run the DGS verification, `node <plugin>/scripts/verify.mjs`, fix what fails, then run `node <plugin>/scripts/report.mjs`.
 - To run another skill this file names, Read `../<name>/SKILL.md` and follow it. The Skill tool refuses these skills.
+- Match the effort to the change; not every task needs the full process. Small, low-risk changes (copy, color, spacing, a typo, a single component's look: a few files, a few dozen lines, no new files, no dependency, build-config or backend change) go straight to the fix: no plan, no drafts, one verify, and one AS-IS/TO-BE shot. DGS judges such changes quickly too (only the touched package's tests plus types and lint). Use the full process (plan, 3 to 5 drafts for new screens, full tests) for anything touching payment, login, orders, personal data, the database, the backend, or several screens at once. When unsure, ask yourself what breaks for a customer if this is wrong; if the answer is money, data or access, go full.
 
 # DGS mode
 
