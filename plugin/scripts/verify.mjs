@@ -310,7 +310,10 @@ export async function main(argv = process.argv.slice(2)) {
     ctx.index += 1;
     checks.push(await runCheck(entry && typeof entry === 'object' ? entry : {}, ctx, false));
   }
-  if (verify.e2e && typeof verify.e2e === 'object') {
+  // 화면 흐름 검사(E2E)는 작은 변경(light)에서는 돌리지 않는다. 오래 걸리고, 작은 변경은 화면 비교와 개발 서버 확인으로 충분하다.
+  if (verify.e2e && typeof verify.e2e === 'object' && tier === 'light' && verify.e2e.tier === 'full') {
+    notChecked.push('화면 흐름 검사(E2E): 작은 변경이라 돌리지 않음(큰 기능에서만 돈다)');
+  } else if (verify.e2e && typeof verify.e2e === 'object') {
     checks.push(await runCheck(verify.e2e, ctx, true));
   }
 
