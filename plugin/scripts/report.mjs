@@ -6,7 +6,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { compareDir, loadCompare } from './compare.mjs';
+import { compareDir, findPlaywrightDir, loadCompare } from './compare.mjs';
+import { loadConfig } from './lib/repo.mjs';
 
 // ---------- 읽기 ----------
 
@@ -375,6 +376,15 @@ main .pair-block h3 small{font-size:14px;font-weight:500;color:var(--muted);marg
 .pair figcaption{font-size:14px;font-weight:700;margin:0 0 8px}
 .pair .shot{max-height:720px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
 .pair img{display:block;width:100%;height:auto}
+@media print{
+ body{background:#fff}
+ .pair .shot{max-height:none;overflow:visible;border:0}
+ .pair img{width:auto;max-width:100%;max-height:118mm;margin:0 auto;border:1px solid var(--line)}
+ .pair:not(.stack) img,.pair.doc img{max-height:245mm}
+ .pair figure{break-inside:avoid}
+ .pair-block h3,.pair figcaption{break-after:avoid}
+ section.sheet{break-inside:auto}
+}
 @media (max-width:720px){
  .pair{grid-template-columns:minmax(0,1fr)}
  header.top{padding:40px 16px 36px}
@@ -533,7 +543,7 @@ function renderCompare(model) {
   const size = (p) => (p.document ? '문서' : p.viewport === 'mobile' ? '모바일' : '데스크톱');
   const blocks = pairs.map((p) => `<div class="pair-block">
 <h3>${esc(p.label)}<small>${esc(size(p))}</small></h3>
-<div class="pair${p.focused || p.document ? ' stack' : ''}">
+<div class="pair${p.focused || p.document ? ' stack' : ''}${p.document ? ' doc' : ''}">
 <figure><figcaption>바뀌기 전 (AS-IS)</figcaption><div class="shot"><img src="${esc(p.before)}" alt="${esc(`바뀌기 전: ${p.label}`)}" loading="lazy"></div></figure>
 <figure><figcaption>바뀐 뒤 (TO-BE)</figcaption><div class="shot"><img src="${esc(p.after)}" alt="${esc(`바뀐 뒤: ${p.label}`)}" loading="lazy"></div></figure>
 </div>
@@ -592,6 +602,47 @@ ${compareOnly ? '' : renderRework(model)}
 `;
 }
 
+// ---------- 한 파일 ----------
+
+const MIME = { '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4' };
+
+// index.html 하나만 보내도 이미지가 보이도록 media/ 파일을 data URI 로 넣는다.
+export function inlineMedia(html, reportDir) {
+  return html.replace(/src="(media\/[^"]+)"/g, (whole, rel) => {
+    const file = path.join(reportDir, rel.replace(/&amp;/g, '&'));
+    const type = MIME[path.extname(file).toLowerCase()];
+    if (!type || !fs.existsSync(file)) return whole;
+    return `src="data:${type};base64,${fs.readFileSync(file).toString('base64')}"`;
+  });
+}
+
+// ---------- PDF ----------
+
+// 슬랙이나 메일로 그대로 보낼 수 있게 이미지가 들어간 PDF 한 파일로도 만든다. 고객 저장소의 playwright 를 쓴다.
+const PDF_SCRIPT = `
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const req = createRequire(path.join(process.cwd(), 'package.json'));
+const load = (name) => { try { return req(name); } catch { return null; } };
+const { chromium } = load('playwright') || load('@playwright/test') || (() => { throw new Error('playwright 또는 @playwright/test 를 찾지 못했습니다'); })();
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  await page.goto(process.env.DGS_HTML, { waitUntil: 'networkidle' });
+  await page.evaluate(() => Promise.all([...document.images].map((img) => (img.loading = 'eager', img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; })))));
+  await page.pdf({ path: process.env.DGS_PDF, format: 'A4', printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+} finally {
+  await browser.close();
+}
+`;
+
+export function writePdf({ repoDir, htmlFile, pdfFile, run = spawnSync }) {
+  const cwd = findPlaywrightDir(repoDir, (loadConfig(repoDir) || {}).compare?.playwrightDir);
+  const env = { ...process.env, DGS_HTML: pathToFileURL(htmlFile).href, DGS_PDF: pdfFile };
+  const r = run(process.execPath, ['--input-type=module', '-e', PDF_SCRIPT], { cwd, env, encoding: 'utf8', timeout: 180000 });
+  return r.status === 0 && fs.existsSync(pdfFile);
+}
+
 // ---------- CLI ----------
 
 function parseArgs(argv) {
@@ -624,8 +675,12 @@ export function main(argv = process.argv.slice(2)) {
     : compareOnlyModel(branch);
   model.compare = collectCompare(repoDir, branch, reportDir);
   const file = path.join(reportDir, 'index.html');
-  fs.writeFileSync(file, renderHtml(model));
+  fs.writeFileSync(file, inlineMedia(renderHtml(model), reportDir));
   console.log(`◆ DOTIO 보고서를 만들었습니다: ${file}`);
+  const pdf = path.join(reportDir, 'report.pdf');
+  fs.rmSync(pdf, { force: true });
+  if (writePdf({ repoDir, htmlFile: file, pdfFile: pdf })) console.log(`◆ DOTIO 공유용 PDF(이미지 포함 한 파일, 슬랙·메일에 그대로 올림): ${pdf}`);
+  else console.log('◆ DOTIO 공유용 PDF는 만들지 못했습니다(이 저장소에 playwright 가 없음). index.html 은 이미지가 들어간 한 파일이라 그대로 보내면 됩니다.');
   if (opts.open) {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     const args = process.platform === 'win32' ? ['/c', 'start', '', file] : [file];

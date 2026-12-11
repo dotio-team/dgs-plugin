@@ -16,7 +16,7 @@
 | `hooks/stop.mjs` | 크기 기준을 넘었는데 진행 방식 기록이 없으면 한 번 막고 DGS Mode로 점검하게 한다. 그다음 기존대로 마지막으로 통과한 검증 이후 작업 트리가 바뀌었으면 종료를 막고 검증, 수정, 보고서 재생성을 지시한다 |
 | `scripts/verify.mjs` | `dgs.config.json`의 검사를 돌리고 `.dgs/runs/<runId>/run.json`을 쓴다 |
 | `scripts/rework.mjs` | 현재 브랜치 PR의 최신 `dgs-verdict` 블록을 읽어 `.dgs/rework/round-<n>.json`에 저장하고 사유를 보여 준다 |
-| `scripts/compare.mjs` | 화면 비교(AS-IS / TO-BE). 바뀐 화면을 지금 서비스와 로컬에서 같은 크기로 찍어 `.dgs/compare/<브랜치>/`에 모은다. 스크롤해야 불러오는 구역까지 내린 뒤 찍고, `--selector`로 바뀐 영역만, `--mobile`로 휴대폰 크기로 찍는다. 로그인 화면은 `add`로 직접 찍은 이미지를 등록하고, 견적서 같은 PDF는 `add`에 PDF를 주면 쪽을 이미지로 바꿔(poppler `pdftoppm`, 없으면 macOS `sips`) 맨 앞에 전체 폭으로 보여 준다. `report.mjs`가 보고서 맨 앞에 나란히 보여 주며, 검증 기록이 없어도 화면 비교만으로 보고서를 만든다 |
+| `scripts/compare.mjs` | 화면 비교(AS-IS / TO-BE). 바뀐 화면을 지금 서비스와 로컬에서 같은 크기로 찍어 `.dgs/compare/<브랜치>/`에 모은다. 스크롤해야 불러오는 구역까지 내린 뒤 찍고, `--selector`로 바뀐 영역만, `--mobile`로 휴대폰 크기로 찍는다. 로그인 화면은 `add`로 직접 찍은 이미지를 등록하고, 견적서 같은 PDF는 `add`에 PDF를 주면 쪽을 이미지로 바꿔(poppler `pdftoppm`, 없으면 macOS `sips`) 맨 앞에 전체 폭으로 보여 준다. `report.mjs`가 보고서 맨 앞에 나란히 보여 주며, 검증 기록이 없어도 화면 비교만으로 보고서를 만든다. `index.html`은 이미지를 data URI로 넣은 한 파일이고, 같은 내용의 `report.pdf`(A4, 고객 저장소의 playwright로 인쇄)도 만든다 |
 | `scripts/mode.mjs` | 진행 방식 선택을 기록한다: `node mode.mjs mode|fast [--session <id>]` |
 | `scripts/statusline.mjs` | 상태 표시줄: 평소 한 줄 `DOTIO ON [· DGS Mode] · <브랜치> · 검증 상태`. 배포를 지켜보는 중이면 진행 막대, 검증 완료 뒤 10분은 DGS 로고와 완료 줄 |
 | `scripts/sync-upstream.mjs` | 원문 사본(`vendor/upstream/`)에서 `skills/`, `agents/`의 생성물을 만들고 검사한다 |
