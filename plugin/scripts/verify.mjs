@@ -181,6 +181,12 @@ async function runCheck(entry, ctx, isE2e) {
   if (!entry.run || typeof entry.run !== 'string') {
     return skip('실행 명령이 설정에 없음', `${label}(실행 명령이 설정에 없음)`);
   }
+  // 이 PC 에 필요한 환경(예: E2E 테스트 계정, 로컬 서버)이 없으면 돌리지 않는다. 실패로 치지 않고 확인하지 않은 것으로 남긴다.
+  const missingEnv = (entry.requires?.env || []).filter((name) => !process.env[name]);
+  if (missingEnv.length) {
+    const why = entry.requires.why || `이 PC 에 ${missingEnv.join(', ')} 설정이 없음`;
+    return skip(`이 PC 에서는 돌리지 않음(${why})`, `${label}: ${why}`);
+  }
   const tool = commandTool(entry.run);
   if (!toolExists(tool, ctx.root)) {
     return skip(`${tool} 없음`, `${label}(${tool} 없음)`);

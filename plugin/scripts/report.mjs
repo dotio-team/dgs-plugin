@@ -172,8 +172,13 @@ function runMs(run) {
   return Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : 0;
 }
 
-export function buildModel({ runs, rework = [], repoDir = '.', commitsFor, mediaFor = () => ({ kind: 'none' }) }) {
+// 실패가 많을 때 보고서가 수십 MB 가 되지 않도록 화면 녹화는 앞에서부터 이만큼만 담는다(나머지는 제목과 메시지만).
+export const MEDIA_LIMIT = 12;
+
+export function buildModel({ runs, rework = [], repoDir = '.', commitsFor, mediaFor = () => ({ kind: 'none' }), mediaLimit = MEDIA_LIMIT }) {
   const getCommits = commitsFor || ((a, b) => commitsBetween(repoDir, a, b));
+  let mediaLeft = mediaLimit;
+  const limitedMedia = (failures) => (mediaLeft-- > 0 ? pickMedia(failures, mediaFor) : { kind: 'capped' });
   const final = runs[runs.length - 1];
   const joined = joinFailures(runs);
   const fixed = joined.fixed.map((f) => ({
@@ -182,14 +187,14 @@ export function buildModel({ runs, rework = [], repoDir = '.', commitsFor, media
     foundRound: f.foundRound,
     passedRound: f.passedRound,
     commits: getCommits(f.foundSha, f.passedSha),
-    media: pickMedia(f.failures, mediaFor),
+    media: limitedMedia(f.failures),
   }));
   const unresolved = joined.unresolved.map((f) => ({
     title: f.title,
     message: f.message,
     foundRound: f.foundRound,
     regressed: f.regressed,
-    media: pickMedia(f.failures, mediaFor),
+    media: limitedMedia(f.failures),
   }));
   const notChecked = [...new Set(final.notChecked)];
   for (const u of joined.unverified) {
@@ -420,6 +425,7 @@ function renderMedia(m, title) {
   if (m && m.kind === 'gif') return `<div class="media"><img src="${esc(m.src)}" alt="${esc(`실패한 화면 녹화: ${title}`)}" loading="lazy"></div>`;
   if (m && m.kind === 'video') return `<div class="media"><video controls muted loop playsinline preload="metadata" src="${esc(m.src)}"></video></div>`;
   if (m && m.kind === 'image') return `<div class="media"><img src="${esc(m.src)}" alt="${esc(`실패한 화면: ${title}`)}" loading="lazy"></div>`;
+  if (m && m.kind === 'capped') return `<div class="media"><p class="ph">화면 녹화는 앞 ${MEDIA_LIMIT}건만 담았습니다. 실행 기록 폴더에 원본이 있습니다</p></div>`;
   return '<div class="media"><p class="ph">이 문제에는 화면 녹화가 없습니다</p></div>';
 }
 
