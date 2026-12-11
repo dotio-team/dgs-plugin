@@ -80,7 +80,7 @@ export function buildContext({ config, skills, pending, branch }) {
   rules.push('진행 방식, 테스트, 검증, PR, 병합, 배포는 사용자에게 묻지 않고 직접 정해서 합니다.');
   rules.push('사용자에게는 무엇을 원하는지만 묻습니다. 한 번에 하나씩, 부드러운 말투로, 추천안을 함께 주어 "네"만 해도 되게 묻습니다.');
   rules.push('설계 문서, 계획, 비교표는 보여 주지 않습니다. 고를 일이 생기면 시안 3~5개를 화면이나 이미지로 만들어 하나를 추천하고, 보고 고르게 합니다.');
-  rules.push('화면이 바뀌면 PR 전에 dgs-ship의 화면 비교 단계대로 바뀌기 전(AS-IS)과 뒤(TO-BE)를 찍고, 사진을 직접 열어 확인한 뒤 보고서를 열어 보여 줍니다. 바뀐 내용은 글보다 그 보고서로 설명합니다.');
+  rules.push('화면이나 문서(견적서 PDF, 메일 등)가 바뀌면 PR 전에 dgs-ship의 화면 비교 단계대로 바뀌기 전(AS-IS)과 뒤(TO-BE)를 찍고, 사진을 직접 열어 확인한 뒤 보고서를 열어 보여 줍니다. 바뀐 내용은 글보다 그 보고서로 설명합니다.');
   const where = branch ? ` 지금 브랜치: ${branch}` : '';
   rules.push(base
     ? `작업은 ${base}에서 새 브랜치를 만들어 합니다. ${base}, main, releases/*, hotfix/*에 직접 커밋하거나 push하지 않습니다.${where}`

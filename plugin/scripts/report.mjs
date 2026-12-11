@@ -520,19 +520,20 @@ export function collectCompare(repoDir, branch, reportDir) {
     const media = path.join(reportDir, 'media', 'compare');
     fs.mkdirSync(media, { recursive: true });
     for (const side of ['before', 'after']) fs.copyFileSync(src[side], path.join(media, e.files[side]));
-    out.push({ label: e.label, viewport: e.viewport, focused: Boolean(e.selector), before: `media/compare/${e.files.before}`, after: `media/compare/${e.files.after}` });
+    out.push({ label: e.label, viewport: e.viewport, focused: Boolean(e.selector), document: Boolean(e.document), before: `media/compare/${e.files.before}`, after: `media/compare/${e.files.after}` });
   }
-  // 바뀐 영역만 찍은 것이 먼저 오고, 전체 화면은 뒤에 온다.
-  return [...out.filter((e) => e.focused), ...out.filter((e) => !e.focused)];
+  // 문서(견적서 PDF 등)와 바뀐 영역만 찍은 것이 먼저 오고, 전체 화면은 뒤에 온다.
+  const first = (e) => e.document || e.focused;
+  return [...out.filter(first), ...out.filter((e) => !first(e))];
 }
 
 function renderCompare(model) {
   const pairs = model.compare || [];
   if (!pairs.length) return '';
-  const size = (v) => (v === 'mobile' ? '모바일' : '데스크톱');
+  const size = (p) => (p.document ? '문서' : p.viewport === 'mobile' ? '모바일' : '데스크톱');
   const blocks = pairs.map((p) => `<div class="pair-block">
-<h3>${esc(p.label)}<small>${esc(size(p.viewport))}</small></h3>
-<div class="pair${p.focused ? ' stack' : ''}">
+<h3>${esc(p.label)}<small>${esc(size(p))}</small></h3>
+<div class="pair${p.focused || p.document ? ' stack' : ''}">
 <figure><figcaption>바뀌기 전 (AS-IS)</figcaption><div class="shot"><img src="${esc(p.before)}" alt="${esc(`바뀌기 전: ${p.label}`)}" loading="lazy"></div></figure>
 <figure><figcaption>바뀐 뒤 (TO-BE)</figcaption><div class="shot"><img src="${esc(p.after)}" alt="${esc(`바뀐 뒤: ${p.label}`)}" loading="lazy"></div></figure>
 </div>

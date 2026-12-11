@@ -5,6 +5,7 @@
 //   node compare.mjs capture --label "FAQ 하단" --site customer --path /faq [--mobile] [--selector footer]
 //   node compare.mjs capture --label "FAQ 하단" --before https://... --after http://localhost:3000/faq
 //   node compare.mjs add --label "판매자 정산 화면" --before before.png --after after.png
+//   node compare.mjs add --label "견적서 1쪽" --before 바뀌기전.pdf --after 바뀐뒤.pdf [--page 1]
 //   node compare.mjs list | clear
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,6 +117,18 @@ function screenshot({ url, out, viewport, cwd, selector }) {
   }
 }
 
+// 견적서 같은 PDF 는 지정한 쪽을 PNG 로 바꿔 화면처럼 비교한다. poppler(pdftoppm)를 쓰고, 없으면 macOS sips(첫 쪽만)를 쓴다.
+export function pdfToPng(pdf, out, page = 1, run = spawnSync) {
+  const stem = out.replace(/\.png$/, '');
+  const r = run('pdftoppm', ['-png', '-r', '150', '-f', String(page), '-l', String(page), '-singlefile', pdf, stem], { encoding: 'utf8' });
+  if (r.status === 0 && fs.existsSync(out)) return;
+  if (page === 1 && process.platform === 'darwin') {
+    const m = run('sips', ['-s', 'format', 'png', pdf, '--out', out], { encoding: 'utf8' });
+    if (m.status === 0 && fs.existsSync(out)) return;
+  }
+  throw new Error(`PDF 를 이미지로 바꾸지 못했습니다(${pdf}). poppler 를 설치하세요(macOS: brew install poppler).`);
+}
+
 function parseArgs(argv) {
   const o = { cmd: argv[0], repo: process.cwd() };
   for (let i = 1; i < argv.length; i++) {
@@ -161,9 +174,16 @@ export function main(argv = process.argv.slice(2), { shoot = screenshot } = {}) 
         console.error(`--${side} 에 있는 이미지 파일을 주세요.`);
         return 2;
       }
-      fs.copyFileSync(path.resolve(o[side]), path.join(dir, files[side]));
+      const src = path.resolve(o[side]);
+      try {
+        if (/\.pdf$/i.test(src)) pdfToPng(src, path.join(dir, files[side]), Number(o.page) || 1);
+        else fs.copyFileSync(src, path.join(dir, files[side]));
+      } catch (error) {
+        console.error(error.message);
+        return 1;
+      }
     }
-    source = { before: 'file', after: 'file' };
+    source = { before: 'file', after: 'file', ...(/\.pdf$/i.test(o.before) ? { document: true } : {}) };
   } else {
     let urls;
     try {
