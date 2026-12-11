@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { compareDir, loadCompare } from './compare.mjs';
 
 // ---------- 읽기 ----------
 
@@ -364,7 +365,18 @@ tr:last-child td{border-bottom:0}
 .plain li{margin:4px 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
 footer{max-width:960px;margin:0 auto;padding:0 16px 48px;color:var(--muted);font-size:14px}
+main .pair-block{margin:0 0 32px}
+main .pair-block:last-child{margin-bottom:0}
+main .pair-block h3{margin:0 0 12px;font-size:19px;line-height:1.45;font-weight:700}
+main .pair-block h3 small{font-size:14px;font-weight:500;color:var(--muted);margin-left:6px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.pair.stack{grid-template-columns:minmax(0,1fr)}
+.pair figure{margin:0}
+.pair figcaption{font-size:14px;font-weight:700;margin:0 0 8px}
+.pair .shot{max-height:720px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.pair img{display:block;width:100%;height:auto}
 @media (max-width:720px){
+ .pair{grid-template-columns:minmax(0,1fr)}
  header.top{padding:40px 16px 36px}
  h1{font-size:34px}
  dl.meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
@@ -443,6 +455,7 @@ ${items || '<p class="empty">마지막 회차에서 실패한 테스트는 없�
 }
 
 function renderChecks(model) {
+  if (!model.finalChecks.length) return '';
   const rows = model.finalChecks.map((c) => `<tr>
 <td data-label="검사">${esc(c.label)}</td>
 <td data-label="상태">${statusChip(c.status)}</td>
@@ -497,10 +510,51 @@ function renderRework(model) {
 </section>`;
 }
 
+// 화면 비교 기록의 이미지를 보고서 폴더로 복사하고 보고서가 쓸 상대 경로를 돌려준다.
+export function collectCompare(repoDir, branch, reportDir) {
+  const dir = compareDir(repoDir, branch);
+  const out = [];
+  for (const e of loadCompare(repoDir, branch)) {
+    const src = { before: path.join(dir, e.files?.before || ''), after: path.join(dir, e.files?.after || '') };
+    if (!fs.existsSync(src.before) || !fs.existsSync(src.after) || !e.files?.before || !e.files?.after) continue;
+    const media = path.join(reportDir, 'media', 'compare');
+    fs.mkdirSync(media, { recursive: true });
+    for (const side of ['before', 'after']) fs.copyFileSync(src[side], path.join(media, e.files[side]));
+    out.push({ label: e.label, viewport: e.viewport, focused: Boolean(e.selector), before: `media/compare/${e.files.before}`, after: `media/compare/${e.files.after}` });
+  }
+  // 바뀐 영역만 찍은 것이 먼저 오고, 전체 화면은 뒤에 온다.
+  return [...out.filter((e) => e.focused), ...out.filter((e) => !e.focused)];
+}
+
+function renderCompare(model) {
+  const pairs = model.compare || [];
+  if (!pairs.length) return '';
+  const size = (v) => (v === 'mobile' ? '모바일' : '데스크톱');
+  const blocks = pairs.map((p) => `<div class="pair-block">
+<h3>${esc(p.label)}<small>${esc(size(p.viewport))}</small></h3>
+<div class="pair${p.focused ? ' stack' : ''}">
+<figure><figcaption>바뀌기 전 (AS-IS)</figcaption><div class="shot"><img src="${esc(p.before)}" alt="${esc(`바뀌기 전: ${p.label}`)}" loading="lazy"></div></figure>
+<figure><figcaption>바뀐 뒤 (TO-BE)</figcaption><div class="shot"><img src="${esc(p.after)}" alt="${esc(`바뀐 뒤: ${p.label}`)}" loading="lazy"></div></figure>
+</div>
+</div>`).join('\n');
+  return `<section class="sheet" id="compare">
+<h2>바뀐 화면</h2>
+${blocks}
+</section>`;
+}
+
+// 검증을 아직 돌리지 않고 화면 비교만 있을 때의 보고서 모델.
+export function compareOnlyModel(branch) {
+  return { verdict: 'compare-only', branch: branch || '', lastSha: '', rounds: 0, totalMs: 0, fixed: [], unresolved: [], finalChecks: [], notChecked: ['이 브랜치는 아직 검증을 돌리지 않았습니다. 화면 비교만 담았습니다.'], testFilesChanged: [], rework: [] };
+}
+
 export function renderHtml(model) {
   const passed = model.verdict === 'passed';
-  const verdict = passed ? '통과' : '아직 해결 안 됨';
-  const sub = passed ? '마지막 검증 회차의 모든 검사가 통과했습니다.' : `마지막 검증 회차에서 해결되지 않은 문제가 ${model.unresolved.length}건 있습니다.`;
+  const compareOnly = model.verdict === 'compare-only';
+  const verdict = compareOnly ? `화면 ${(model.compare || []).length}곳이 바뀌었습니다` : passed ? '통과' : '아직 해결 안 됨';
+  const sub = compareOnly
+    ? '왼쪽이 바뀌기 전(지금 서비스), 오른쪽이 바뀐 뒤입니다. 검증 결과는 검증을 돌린 뒤에 함께 나옵니다.'
+    : passed ? '마지막 검증 회차의 모든 검사가 통과했습니다.' : `마지막 검증 회차에서 해결되지 않은 문제가 ${model.unresolved.length}건 있습니다.`;
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -513,22 +567,23 @@ export function renderHtml(model) {
 <body>
 <header class="top"><div class="wrap">
 <p class="brand">◆ DOTIO 검증 보고서</p>
-<h1 class="${passed ? 'ok' : 'open'}">${esc(verdict)}</h1>
+<h1 class="${passed || compareOnly ? 'ok' : 'open'}">${esc(verdict)}</h1>
 <p class="sub">${esc(sub)}</p>
 <dl class="meta">
 <div><dt>브랜치</dt><dd>${esc(model.branch || '-')}</dd></div>
-<div><dt>마지막 검증 커밋</dt><dd class="mono">${esc(model.lastSha || '-')}</dd></div>
+${compareOnly ? '' : `<div><dt>마지막 검증 커밋</dt><dd class="mono">${esc(model.lastSha || '-')}</dd></div>
 <div><dt>검증 횟수</dt><dd>${esc(model.rounds)}회</dd></div>
-<div><dt>총 소요 시간</dt><dd>${esc(formatDuration(model.totalMs))}</dd></div>
+<div><dt>총 소요 시간</dt><dd>${esc(formatDuration(model.totalMs))}</dd></div>`}
 </dl>
 </div></header>
 <main>
-${renderFixed(model)}
-${renderUnresolved(model)}
+${renderCompare(model)}
+${compareOnly ? '' : renderFixed(model)}
+${compareOnly ? '' : renderUnresolved(model)}
 ${renderChecks(model)}
 ${renderNotChecked(model)}
-${renderTestFiles(model)}
-${renderRework(model)}
+${compareOnly ? '' : renderTestFiles(model)}
+${compareOnly ? '' : renderRework(model)}
 </main>
 <footer>이 보고서는 검증 실행 기록에서 자동으로 만들어졌습니다. 사람이나 AI가 쓴 설명은 들어 있지 않습니다.</footer>
 </body>
@@ -552,7 +607,8 @@ export function main(argv = process.argv.slice(2)) {
   const repoDir = path.resolve(opts.repo);
   const branch = currentBranch(repoDir);
   let runs = loadRuns(repoDir, { branch });
-  if (!runs.length) {
+  const hasCompare = loadCompare(repoDir, branch).length > 0;
+  if (!runs.length && !hasCompare) {
     const any = loadRuns(repoDir).length;
     console.error(any
       ? `◆ DOTIO 현재 브랜치(${branch})의 검증 기록이 없습니다. 먼저 검증을 실행하세요.`
@@ -562,12 +618,10 @@ export function main(argv = process.argv.slice(2)) {
   const reportDir = path.join(repoDir, '.dgs', 'report');
   fs.rmSync(path.join(reportDir, 'media'), { recursive: true, force: true });
   fs.mkdirSync(reportDir, { recursive: true });
-  const model = buildModel({
-    runs,
-    rework: loadRework(repoDir),
-    repoDir,
-    mediaFor: makeMediaProcessor({ repoDir, reportDir }),
-  });
+  const model = runs.length
+    ? buildModel({ runs, rework: loadRework(repoDir), repoDir, mediaFor: makeMediaProcessor({ repoDir, reportDir }) })
+    : compareOnlyModel(branch);
+  model.compare = collectCompare(repoDir, branch, reportDir);
   const file = path.join(reportDir, 'index.html');
   fs.writeFileSync(file, renderHtml(model));
   console.log(`◆ DOTIO 보고서를 만들었습니다: ${file}`);
