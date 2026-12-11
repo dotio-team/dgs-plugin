@@ -29,6 +29,27 @@ export function findConfigRoot(startDir) {
   }
 }
 
+// 작업 공간 표시 파일: 고객사 저장소를 모아 두는 폴더(예: ~/acme)에 둔다. dgs.config.json 이 아직 없는 새 폴더·새 저장소도
+// 이 안에 있으면 기본 안전 규칙을 받는다. 이 파일도 설정도 없는 폴더에서는 DGS 가 아무것도 하지 않는다.
+export const WORKSPACE_FILE = '.dgs-workspace.json';
+
+export function findWorkspace(startDir) {
+  let dir = path.resolve(startDir || process.cwd());
+  for (;;) {
+    const file = path.join(dir, WORKSPACE_FILE);
+    if (fs.existsSync(file)) {
+      try {
+        const ws = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (ws && typeof ws.customer === 'string' && /^[a-z0-9-]+$/.test(ws.customer)) return { ...ws, root: dir };
+      } catch {}
+      return null;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
 export function loadConfig(root) {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(root, CONFIG_FILE), 'utf8'));

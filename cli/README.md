@@ -28,6 +28,20 @@ npx -y github:dotio-team/dgs-plugin install
 
 `dgs.config.json` 이 없으면 만들지 않습니다. 도티오가 고객사에 맞춰 전달합니다.
 
+### 컴퓨터 전체 설치와 작업 공간
+
+고객사 PC 에서 새 서비스도 만들 때는 저장소마다가 아니라 컴퓨터 전체에 설치합니다.
+
+```bash
+cd ~/acme   # 고객사 저장소를 모아 두는 폴더
+npx -y github:dotio-team/dgs-plugin install --scope user --workspace ~/acme --customer acme --org Acme-dev --sandbox-profile acme-sandbox
+```
+
+- 플러그인이 `~/.claude/settings.json` 에 켜집니다. 저장소 밖에서도 설치되고 `.gitignore` 는 건드리지 않습니다.
+- `--workspace` 폴더에 `.dgs-workspace.json`(고객사 id, GitHub 조직, AWS 프로필)을 둡니다.
+- DGS 가 켜지는 곳: `dgs.config.json` 이 있는 저장소(전부 켜짐), 작업 공간 안이지만 설정이 없는 새 폴더·새 저장소(기본 안전 규칙만, 상태 표시줄 "DOTIO 작업 공간"), 그 밖의 폴더(아무것도 하지 않음).
+- 설치는 마켓플레이스 항목에 `autoUpdate: true` 를 넣습니다. 제3자 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있기 때문입니다(공식 문서 plugins/install.md). 배포 저장소는 동기화마다 버전에 커밋 번호를 붙여 새 버전으로 인식되게 합니다.
+
 ## install 이 디스크에 바꾸는 것
 
 두 번째 실행부터는 아무것도 바꾸지 않고 "이미 모두 설치되어 있어서 바꾼 것이 없습니다"라고 알립니다.

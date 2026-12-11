@@ -12,8 +12,9 @@ import { tag, dim } from './ui.mjs';
 export const HELP = `DGS (Dotio Guardrail System)
 
 사용법
-  dgs install [--plugin-source <폴더|git 주소>] [--yes] [--setup-models]
+  dgs install [--plugin-source <폴더|git 주소>] [--yes] [--setup-models] [--scope user --workspace <폴더> --customer <id> --org <조직>]
       이 저장소에 DGS 를 설치합니다. 고객 저장소 폴더 안에서 실행하세요.
+      --scope user 면 이 컴퓨터 전체에 설치합니다. DGS 설정이 있는 저장소와 작업 공간 안에서만 켜지고, 다른 폴더에서는 조용합니다.
   dgs status      브랜치, 플러그인 상태, 마지막 검증, 거절 사유, 열린 PR 을 보여 줍니다.
   dgs doctor      설치에 필요한 프로그램이 갖춰졌는지 점검합니다.
   dgs uninstall   이 저장소에서 DGS 설정을 되돌립니다. .dgs/ 폴더는 그대로 둡니다.
@@ -25,7 +26,12 @@ export const HELP = `DGS (Dotio Guardrail System)
 
 옵션
   --plugin-source <값>  플러그인이 있는 폴더 또는 git 주소 (환경변수 DGS_PLUGIN_SOURCE 도 가능, 없으면 도티오 배포 저장소)
-  --scope <project|local>  설정을 저장소 공용(.claude/settings.json) 또는 내 컴퓨터 전용(.claude/settings.local.json)에 둡니다
+  --scope <project|local|user>  설정을 저장소 공용(.claude/settings.json), 이 저장소의 내 컴퓨터 전용(.claude/settings.local.json),
+                        또는 이 컴퓨터 전체(~/.claude/settings.json)에 둡니다. user 는 저장소 밖에서도 설치됩니다
+  --workspace <폴더>    고객사 저장소를 모아 두는 폴더(예: ~/acme). 그 안의 설정 없는 새 작업에도 기본 규칙이 붙습니다
+  --customer <id>       --workspace 와 함께: 고객사 id(예: acme)
+  --org <GitHub 조직>   --workspace 와 함께: 새 저장소를 만들 GitHub 조직(예: Acme-dev)
+  --sandbox-profile <이름>  --workspace 와 함께: 새 작업이 쓸 AWS 프로필(기본 sandbox)
   --yes, -y             확인 질문 없이 진행합니다
   --no-animation        배너 애니메이션을 끕니다
   --setup-models        설치 뒤 claude 로 역할별 모델 설정 대화(/dgs:dgs-setup)를 실행합니다
@@ -54,6 +60,10 @@ export function parseArgs(argv) {
     else if (a === '--plugin-source' || a.startsWith('--plugin-source=')) o.flags.pluginSource = val();
     else if (a === '--claude-dir' || a.startsWith('--claude-dir=')) o.flags.claudeDir = val();
     else if (a === '--scope' || a.startsWith('--scope=')) o.flags.scope = val();
+    else if (a === '--workspace' || a.startsWith('--workspace=')) o.flags.workspace = val();
+    else if (a === '--customer' || a.startsWith('--customer=')) o.flags.customer = val();
+    else if (a === '--org' || a.startsWith('--org=')) o.flags.org = val();
+    else if (a === '--sandbox-profile' || a.startsWith('--sandbox-profile=')) o.flags.sandboxProfile = val();
     else if (a === '--pr' || a.startsWith('--pr=')) o.flags.pr = val();
     else if (a === '--config' || a.startsWith('--config=')) o.flags.config = val();
     else if (a === '--interval' || a.startsWith('--interval=')) o.flags.interval = val();
@@ -94,8 +104,12 @@ export async function main(argv, overrides = {}) {
   if (args.flags.version) { ctx.out(version); return 0; }
   if (args.flags.unknown) { err(`알 수 없는 옵션입니다: ${args.flags.unknown}`); err('도움말: dgs help'); return 2; }
   if (!cmd || cmd === 'help' || args.flags.help) { ctx.out(HELP); return 0; }
-  if (args.flags.scope && !['project', 'local'].includes(args.flags.scope)) {
-    err('--scope 는 project 또는 local 이어야 합니다.');
+  if (args.flags.scope && !['project', 'local', 'user'].includes(args.flags.scope)) {
+    err('--scope 는 project, local, user 중 하나여야 합니다.');
+    return 2;
+  }
+  if (args.flags.workspace && !/^[a-z0-9-]+$/.test(args.flags.customer || '')) {
+    err('--workspace 에는 --customer <고객사 id>(영문 소문자, 숫자, 하이픈)가 필요합니다.');
     return 2;
   }
 
@@ -105,7 +119,8 @@ export async function main(argv, overrides = {}) {
         ctx.banner = () => printBanner(process.stdout, { animate: !args.flags.noAnimation && process.stdout.isTTY === true });
       }
       if (!overrides.confirm && process.stdin.isTTY && process.stdout.isTTY) ctx.confirm = ask;
-      const r = await runInstall(ctx, { pluginSource: args.flags.pluginSource, yes: args.flags.yes, scope: args.flags.scope, setupModels: args.flags.setupModels });
+      const workspace = args.flags.workspace ? { dir: args.flags.workspace, customer: args.flags.customer, org: args.flags.org, sandboxProfile: args.flags.sandboxProfile } : null;
+      const r = await runInstall(ctx, { pluginSource: args.flags.pluginSource, yes: args.flags.yes, scope: args.flags.scope, setupModels: args.flags.setupModels, workspace });
       return r.code;
     }
     case 'status': return runStatus(ctx);

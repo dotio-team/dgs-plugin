@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import {
   readStdinJson,
   findConfigRoot,
+  findWorkspace,
   loadConfig,
   isGitRepo,
   currentBranch,
@@ -31,10 +32,13 @@ export function main() {
   const input = readStdinJson();
   const dir = (input.workspace && (input.workspace.current_dir || input.workspace.project_dir)) || input.cwd || process.cwd();
   const root = findConfigRoot(dir);
-  if (!root) return 0;
-  const config = loadConfig(root);
-  if (!config || !isGitRepo(root)) return 0;
+  const config = root ? loadConfig(root) : null;
   if (process.env.NO_COLOR === undefined && process.env.FORCE_COLOR === undefined) process.env.FORCE_COLOR = '1';
+  if (!config || !isGitRepo(root)) {
+    const ws = findWorkspace(dir);
+    if (ws) process.stdout.write(`${useColor() ? '\x1b[1mDOTIO 작업 공간\x1b[0m' : 'DOTIO 작업 공간'} · ${ws.customer} · 새 작업(설정 전)\n`);
+    return 0;
+  }
   const branch = currentBranch(root) || '(브랜치 없음)';
   const pending = pendingRework(root, branch);
   const { files } = changedFiles(root, config.baseBranch);

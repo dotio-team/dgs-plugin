@@ -58,7 +58,8 @@ export function planInstall(data, opts) {
 
   if (opts.marketplaceName && opts.marketplaceSource) {
     const m = isMap(next.extraKnownMarketplaces) ? next.extraKnownMarketplaces : {};
-    const want = { source: opts.marketplaceSource };
+    // autoUpdate: 제3자 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있어, 도티오가 고친 규칙이 고객 PC 에 저절로 가지 않는다.
+    const want = { source: opts.marketplaceSource, autoUpdate: true };
     if (!same(m[opts.marketplaceName], want)) {
       m[opts.marketplaceName] = want;
       next.extraKnownMarketplaces = m;

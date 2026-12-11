@@ -6,6 +6,7 @@ import {
   PLUGIN_ROOT,
   readStdinJson,
   findConfigRoot,
+  findWorkspace,
   loadConfig,
   currentBranch,
   pendingRework,
@@ -106,12 +107,34 @@ export function buildContext({ config, skills, pending, branch }) {
   return lines.join('\n');
 }
 
+// 작업 공간 안이지만 dgs.config.json 이 아직 없는 새 폴더·새 저장소에 넣는 기본 규칙. 판정과 검증은 아직 없으므로 사람과 에이전트의 약속만 남긴다.
+export function buildWorkspaceContext(ws) {
+  const org = ws.org ? `GitHub 의 ${ws.org} 조직` : 'GitHub 고객사 조직';
+  const profile = ws.sandboxProfile || 'sandbox';
+  const rules = [
+    '사용자는 개발자가 아닙니다. 쉬운 한국어로 말하고, 명령어는 직접 실행합니다. 진행 방식, 테스트, 배포는 묻지 않고 정합니다.',
+    '사용자에게는 무엇을 원하는지만 묻습니다. 한 번에 하나씩, 부드러운 말투로, 추천안을 함께 줍니다. 설계 문서 대신 시안 3~5개를 화면이나 이미지로 보여 주고 고르게 합니다.',
+    `운영 서비스, 운영 DB, 운영 AWS 자원은 건드리지 않습니다. AWS 는 --profile ${profile} 만 쓰고, 자원 이름은 sbx- 로 시작하고, 설정값은 /sandbox/ 아래에 둡니다.`,
+    '비밀값(키, 토큰, 비밀번호)은 화면에 출력하지 않고 커밋하지 않습니다.',
+    `이 서비스를 계속 키울 거라면 저장소를 ${org}에 만들고, 사용자에게 "도티오에 DGS 설정을 요청해 주세요"라고 한 번 알립니다. 설정이 들어오면 판정과 검증이 켜집니다.`,
+  ];
+  return [
+    `[DGS] 이 폴더는 ${ws.customer} 작업 공간 안이지만 아직 DGS 설정(dgs.config.json)이 없는 새 작업입니다. 아래 기본 규칙을 따르세요.`,
+    '',
+    ...rules.map((r, i) => `${i + 1}. ${r}`),
+  ].join('\n');
+}
+
 export function main() {
   const input = readStdinJson();
-  const root = findConfigRoot(input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd());
-  if (!root) return 0;
-  const config = loadConfig(root);
-  if (!config) return 0;
+  const dir = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const root = findConfigRoot(dir);
+  const config = root ? loadConfig(root) : null;
+  if (!config) {
+    const ws = findWorkspace(dir);
+    if (ws) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildWorkspaceContext(ws) } }));
+    return 0;
+  }
   const branch = currentBranch(root);
   const skills = readSkills(path.join(PLUGIN_ROOT, 'skills'));
   let pending = null;
