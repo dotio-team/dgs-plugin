@@ -25,14 +25,24 @@ const readJsonLoose = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'
 const sortedJson = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 
-/** claude 가 이미 알고 있는 마켓플레이스/설치 기록인지. 마켓플레이스는 같은 출처로 등록된 경우만 안다고 본다. */
-export function claudeKnows(claudeDir, { marketplaceName, marketplaceSource, pluginId }) {
+/** 설치 기록(plugins[id] = [{ scope, projectPath? }])에 이 범위의 설치가 있는지. project·local 은 같은 저장소 경로여야 한다.
+ *  범위를 주지 않으면 어느 범위든 하나라도 있으면 있다고 본다(uninstall 이 쓰는 방식). */
+export function pluginInstalled(installed, pluginId, scope, root) {
+  const entries = installed?.plugins?.[pluginId] ?? installed?.[pluginId];
+  if (!Array.isArray(entries)) return Boolean(entries) && !scope;
+  if (!scope) return entries.length > 0;
+  return entries.some((e) => e && e.scope === scope && (scope === 'user' || !e.projectPath || !root || path.resolve(e.projectPath) === path.resolve(root)));
+}
+
+/** claude 가 이미 알고 있는 마켓플레이스/설치 기록인지. 마켓플레이스는 같은 출처로 등록된 경우만 안다고 본다.
+ *  플러그인은 범위까지 맞아야 안다고 본다. 저장소(project) 설치가 있다고 컴퓨터 전체(user) 설치를 건너뛰던 문제를 막는다. */
+export function claudeKnows(claudeDir, { marketplaceName, marketplaceSource, pluginId }, { scope, root } = {}) {
   const km = readJsonLoose(path.join(claudeDir, 'plugins', 'known_marketplaces.json'));
   const ip = readJsonLoose(path.join(claudeDir, 'plugins', 'installed_plugins.json'));
   const entry = km && km[marketplaceName];
   return {
     marketplace: Boolean(entry && (!marketplaceSource || sortedJson(entry.source) === sortedJson(marketplaceSource))),
-    plugin: Boolean(ip && JSON.stringify(ip).includes(`"${pluginId}"`)),
+    plugin: pluginInstalled(ip, pluginId, scope, root),
   };
 }
 
@@ -122,7 +132,7 @@ export async function runInstall(ctx, opts = {}) {
     const manual = `직접 실행: claude plugin marketplace add ${spec.addArg}  그다음  claude plugin install ${spec.pluginId} --scope ${scope}`;
     let cliChanged = false;
     if (claudeOk) {
-      const known = claudeKnows(ctx.claudeDir, spec);
+      const known = claudeKnows(ctx.claudeDir, spec, { scope, root });
       const steps = [];
       if (!known.marketplace) steps.push(['마켓플레이스 등록', ['plugin', 'marketplace', 'add', spec.addArg]]);
       if (!known.plugin) steps.push(['플러그인 설치', ['plugin', 'install', spec.pluginId, '--scope', scope]]);
