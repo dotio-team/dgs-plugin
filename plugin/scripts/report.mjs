@@ -555,8 +555,10 @@ ${blocks}
 }
 
 // 검증을 아직 돌리지 않고 화면 비교만 있을 때의 보고서 모델.
-export function compareOnlyModel(branch) {
-  return { verdict: 'compare-only', branch: branch || '', lastSha: '', rounds: 0, totalMs: 0, fixed: [], unresolved: [], finalChecks: [], notChecked: ['이 브랜치는 아직 검증을 돌리지 않았습니다. 화면 비교만 담았습니다.'], testFilesChanged: [], rework: [] };
+export function compareOnlyModel(branch, shipping = null) {
+  // 이 PC 에서 검증을 돌린 기록이 없다는 뜻이지, 검사를 안 했다는 뜻이 아니다. 판정 결과는 머리글의 DGS 판정 줄에 있다.
+  const notChecked = shipping ? [] : ['이 PC에 검증 기록이 없고 GitHub 판정 결과도 읽지 못했습니다. 화면 비교만 담았습니다.'];
+  return { verdict: 'compare-only', branch: branch || '', lastSha: '', rounds: 0, totalMs: 0, fixed: [], unresolved: [], finalChecks: [], notChecked, testFilesChanged: [], rework: [] };
 }
 
 export function renderHtml(model) {
@@ -564,7 +566,7 @@ export function renderHtml(model) {
   const compareOnly = model.verdict === 'compare-only';
   const verdict = compareOnly ? `화면 ${(model.compare || []).length}곳이 바뀌었습니다` : passed ? '통과' : '아직 해결 안 됨';
   const sub = compareOnly
-    ? '왼쪽이 바뀌기 전(지금 서비스), 오른쪽이 바뀐 뒤입니다. 검증 결과는 검증을 돌린 뒤에 함께 나옵니다.'
+    ? '바뀌기 전(AS-IS)과 바뀐 뒤(TO-BE)를 나란히 담았습니다.'
     : passed ? '마지막 검증 회차의 모든 검사가 통과했습니다.' : `마지막 검증 회차에서 해결되지 않은 문제가 ${model.unresolved.length}건 있습니다.`;
   return `<!doctype html>
 <html lang="ko">
@@ -582,6 +584,7 @@ export function renderHtml(model) {
 <p class="sub">${esc(sub)}</p>
 <dl class="meta">
 <div><dt>브랜치</dt><dd>${esc(model.branch || '-')}</dd></div>
+${shippingLines(model.shipping).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('\n')}
 ${compareOnly ? '' : `<div><dt>마지막 검증 커밋</dt><dd class="mono">${esc(model.lastSha || '-')}</dd></div>
 <div><dt>검증 횟수</dt><dd>${esc(model.rounds)}회</dd></div>
 <div><dt>총 소요 시간</dt><dd>${esc(formatDuration(model.totalMs))}</dd></div>`}
@@ -592,7 +595,7 @@ ${renderCompare(model)}
 ${compareOnly ? '' : renderFixed(model)}
 ${compareOnly ? '' : renderUnresolved(model)}
 ${renderChecks(model)}
-${renderNotChecked(model)}
+${compareOnly && !model.notChecked.length ? '' : renderNotChecked(model)}
 ${compareOnly ? '' : renderTestFiles(model)}
 ${compareOnly ? '' : renderRework(model)}
 </main>
@@ -600,6 +603,60 @@ ${compareOnly ? '' : renderRework(model)}
 </body>
 </html>
 `;
+}
+
+// ---------- 판정·병합·배포 상태 ----------
+
+// 이 PC 의 검증 기록과 별개로, GitHub 에 남은 이 브랜치의 PR, DGS 판정, 운영 배포 브랜치 포함 여부를 읽는다.
+// gh 나 네트워크가 없으면 null 을 돌려주고 보고서는 그 줄을 생략한다.
+// PATH 의 gh 가 GitHub CLI 가 아닌 경우가 있어(npm 의 같은 이름 패키지) 흔한 설치 위치도 차례로 시도한다.
+const GH_CANDIDATES = ['gh', '/opt/homebrew/bin/gh', '/usr/local/bin/gh'];
+function runGh(repoDir, args) {
+  for (const bin of GH_CANDIDATES) {
+    const r = spawnSync(bin, args, { cwd: repoDir, encoding: 'utf8', timeout: 20000 });
+    if (r.status === 0 && /^\s*\[/.test(r.stdout || '')) return r;
+  }
+  return null;
+}
+
+export function shippingStatus(repoDir, branch, { gh = (args) => runGh(repoDir, args), gitRun = (args) => git(repoDir, args) } = {}) {
+  if (!branch) return null;
+  const r = gh(['pr', 'list', '--head', branch, '--state', 'all', '--limit', '1', '--json', 'number,state,mergedAt,mergeCommit,statusCheckRollup']);
+  if (!r || r.status !== 0) return null;
+  let pr;
+  try {
+    [pr] = JSON.parse(r.stdout || '[]');
+  } catch {
+    return null;
+  }
+  if (!pr) return null;
+  const judge = (pr.statusCheckRollup || []).find((c) => c.name === 'DGS 판정');
+  const conclusion = judge ? String(judge.conclusion || judge.status || '').toUpperCase() : '';
+  let release = null;
+  const oid = pr.mergeCommit && pr.mergeCommit.oid;
+  if (pr.state === 'MERGED' && oid) {
+    gitRun(['fetch', '-q', 'origin', '+refs/heads/releases/*:refs/remotes/origin/releases/*']);
+    const out = gitRun(['branch', '-r', '--contains', oid, '--list', 'origin/releases/*']) || '';
+    const names = out.split('\n').map((l) => l.trim().replace(/^origin\//, '')).filter(Boolean).sort();
+    release = names[0] || null;
+  }
+  return {
+    number: pr.number,
+    state: pr.state,
+    mergedAt: pr.mergedAt || null,
+    judge: conclusion === 'SUCCESS' ? 'passed' : conclusion === 'FAILURE' ? 'failed' : judge ? 'pending' : null,
+    release,
+  };
+}
+
+const kstDate = (iso) => new Date(Date.parse(iso) + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+
+export function shippingLines(st) {
+  if (!st) return [];
+  const prLine = st.state === 'MERGED' ? `#${st.number} 병합됨 (${kstDate(st.mergedAt)})` : st.state === 'CLOSED' ? `#${st.number} 닫힘` : `#${st.number} 판정 대기`;
+  const judge = { passed: '통과', failed: st.state === 'MERGED' ? '통과 못 함, 도티오가 확인 후 병합' : '다시 고치는 중', pending: '진행 중' }[st.judge] || '기록 없음';
+  const deploy = st.release ? `운영 반영됨 (${st.release})` : st.state === 'MERGED' ? '다음 운영 배포 때 나감' : '아직';
+  return [['PR', prLine], ['DGS 판정', judge], ['운영 배포', deploy]];
 }
 
 // ---------- 한 파일 ----------
@@ -659,6 +716,7 @@ export function main(argv = process.argv.slice(2)) {
   const repoDir = path.resolve(opts.repo);
   const branch = currentBranch(repoDir);
   let runs = loadRuns(repoDir, { branch });
+  const shipping = shippingStatus(repoDir, branch);
   const hasCompare = loadCompare(repoDir, branch).length > 0;
   if (!runs.length && !hasCompare) {
     const any = loadRuns(repoDir).length;
@@ -672,8 +730,9 @@ export function main(argv = process.argv.slice(2)) {
   fs.mkdirSync(reportDir, { recursive: true });
   const model = runs.length
     ? buildModel({ runs, rework: loadRework(repoDir), repoDir, mediaFor: makeMediaProcessor({ repoDir, reportDir }) })
-    : compareOnlyModel(branch);
+    : compareOnlyModel(branch, shipping);
   model.compare = collectCompare(repoDir, branch, reportDir);
+  model.shipping = shipping;
   const file = path.join(reportDir, 'index.html');
   fs.writeFileSync(file, inlineMedia(renderHtml(model), reportDir));
   console.log(`◆ DOTIO 보고서를 만들었습니다: ${file}`);
