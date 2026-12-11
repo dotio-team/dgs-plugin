@@ -322,16 +322,13 @@ const CSS = `
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif;font-size:16px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
-header.top{background:var(--ink);color:#fff;padding:56px 20px 48px}
+header.top{background:var(--ink);color:#fff;padding:44px 20px 40px}
 .wrap{max-width:960px;margin:0 auto}
-.brand{margin:0 0 20px;font-size:15px;font-weight:600;color:rgba(255,255,255,.7)}
-h1{margin:0;font-size:44px;line-height:1.25;font-weight:700}
+.brand{display:flex;justify-content:space-between;gap:16px;margin:0 0 18px;font-size:14px;font-weight:600;color:rgba(255,255,255,.62)}
+.brand span{font-weight:500}
+h1{margin:0;font-size:38px;line-height:1.3;font-weight:700}
 h1.open{color:var(--accent)}
 .sub{margin:10px 0 0;font-size:17px;color:rgba(255,255,255,.72)}
-dl.meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:40px 0 0;padding:0}
-dl.meta div{min-width:0}
-dl.meta dt{font-size:14px;color:rgba(255,255,255,.6)}
-dl.meta dd{margin:4px 0 0;font-size:20px;font-weight:600}
 main{max-width:960px;margin:0 auto;padding:32px 16px 72px}
 section.sheet{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:32px;margin:0 0 20px}
 h2{margin:0 0 6px;font-size:24px;line-height:1.35;font-weight:700}
@@ -389,7 +386,6 @@ main .pair-block h3 small{font-size:14px;font-weight:500;color:var(--muted);marg
  .pair{grid-template-columns:minmax(0,1fr)}
  header.top{padding:40px 16px 36px}
  h1{font-size:34px}
- dl.meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
  section.sheet{padding:24px 16px}
  table,thead,tbody,tr,th,td{display:block;width:100%}
  thead{position:absolute;left:-9999px}
@@ -561,12 +557,20 @@ export function compareOnlyModel(branch, shipping = null) {
   return { verdict: 'compare-only', branch: branch || '', lastSha: '', rounds: 0, totalMs: 0, fixed: [], unresolved: [], finalChecks: [], notChecked, testFilesChanged: [], rework: [] };
 }
 
+// 보고서 머리글의 날짜(한국 시간). 브랜치, 커밋, 판정 같은 기술 정보는 머리글에 넣지 않는다.
+export function reportDate(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t + 9 * 3600 * 1000);
+  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+}
+
 export function renderHtml(model) {
   const passed = model.verdict === 'passed';
   const compareOnly = model.verdict === 'compare-only';
   const verdict = compareOnly ? `화면 ${(model.compare || []).length}곳이 바뀌었습니다` : passed ? '통과' : '아직 해결 안 됨';
   const sub = compareOnly
-    ? '바뀌기 전(AS-IS)과 바뀐 뒤(TO-BE)를 나란히 담았습니다.'
+    ? '바뀌기 전과 바뀐 뒤를 나란히 놓았습니다.'
     : passed ? '마지막 검증 회차의 모든 검사가 통과했습니다.' : `마지막 검증 회차에서 해결되지 않은 문제가 ${model.unresolved.length}건 있습니다.`;
   return `<!doctype html>
 <html lang="ko">
@@ -579,16 +583,9 @@ export function renderHtml(model) {
 </head>
 <body>
 <header class="top"><div class="wrap">
-<p class="brand">◆ DOTIO 검증 보고서</p>
+<p class="brand">DOTIO ${compareOnly ? '변경' : '검증'} 보고서<span>${esc(reportDate(model.generatedAt))}</span></p>
 <h1 class="${passed || compareOnly ? 'ok' : 'open'}">${esc(verdict)}</h1>
 <p class="sub">${esc(sub)}</p>
-<dl class="meta">
-<div><dt>브랜치</dt><dd>${esc(model.branch || '-')}</dd></div>
-${shippingLines(model.shipping).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('\n')}
-${compareOnly ? '' : `<div><dt>마지막 검증 커밋</dt><dd class="mono">${esc(model.lastSha || '-')}</dd></div>
-<div><dt>검증 횟수</dt><dd>${esc(model.rounds)}회</dd></div>
-<div><dt>총 소요 시간</dt><dd>${esc(formatDuration(model.totalMs))}</dd></div>`}
-</dl>
 </div></header>
 <main>
 ${renderCompare(model)}
@@ -647,16 +644,6 @@ export function shippingStatus(repoDir, branch, { gh = (args) => runGh(repoDir, 
     judge: conclusion === 'SUCCESS' ? 'passed' : conclusion === 'FAILURE' ? 'failed' : judge ? 'pending' : null,
     release,
   };
-}
-
-const kstDate = (iso) => new Date(Date.parse(iso) + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
-
-export function shippingLines(st) {
-  if (!st) return [];
-  const prLine = st.state === 'MERGED' ? `#${st.number} 병합됨 (${kstDate(st.mergedAt)})` : st.state === 'CLOSED' ? `#${st.number} 닫힘` : `#${st.number} 판정 대기`;
-  const judge = { passed: '통과', failed: st.state === 'MERGED' ? '통과 못 함, 도티오가 확인 후 병합' : '다시 고치는 중', pending: '진행 중' }[st.judge] || '기록 없음';
-  const deploy = st.release ? `운영 반영됨 (${st.release})` : st.state === 'MERGED' ? '다음 운영 배포 때 나감' : '아직';
-  return [['PR', prLine], ['DGS 판정', judge], ['운영 배포', deploy]];
 }
 
 // ---------- 한 파일 ----------
@@ -732,7 +719,7 @@ export function main(argv = process.argv.slice(2)) {
     ? buildModel({ runs, rework: loadRework(repoDir), repoDir, mediaFor: makeMediaProcessor({ repoDir, reportDir }) })
     : compareOnlyModel(branch, shipping);
   model.compare = collectCompare(repoDir, branch, reportDir);
-  model.shipping = shipping;
+  model.generatedAt = new Date().toISOString();
   const file = path.join(reportDir, 'index.html');
   fs.writeFileSync(file, inlineMedia(renderHtml(model), reportDir));
   console.log(`◆ DOTIO 보고서를 만들었습니다: ${file}`);
