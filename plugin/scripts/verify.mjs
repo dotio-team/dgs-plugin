@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { chooseTier, commandsFor } from './lib/tier.mjs';
+import { selectE2e } from './lib/e2e-select.mjs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -30,6 +31,22 @@ export function fileStats(root, base, files) {
   const status = new Map(git(['diff', '--name-status', '--no-renames', base.mergeBase, '--']).split('\n').filter(Boolean).map((l) => { const [st, ...rest] = l.split('\t'); return [rest.join('\t'), st[0]]; }));
   const lines = new Map(git(['diff', '--numstat', '--no-renames', base.mergeBase, '--']).split('\n').filter(Boolean).map((l) => { const [a, d, ...rest] = l.split('\t'); return [rest.join('\t'), { additions: Number(a) || 0, deletions: Number(d) || 0, binary: a === '-' }]; }));
   return files.map((p) => ({ path: p, status: status.get(p) ?? 'A', ...(lines.get(p) ?? {}) }));
+}
+
+/** 큰 변경의 E2E 는 바뀐 기능과 밀접한 E2E 파일만 골라 실행 명령 뒤에 붙인다(e2e.select 가 있을 때). */
+export function withSelectedSpecs(entry, root, files, notChecked) {
+  const select = entry.select;
+  if (!select || typeof select !== 'object' || !select.specDir) return entry;
+  // 이 PC 에 E2E 환경이 없으면 고르지 않는다(runCheck 가 건너뛴다).
+  if ((entry.requires?.env || []).some((name) => !process.env[name])) return entry;
+  if (entry.requires?.docker && !dockerRunning()) return entry;
+  let specs = [];
+  try { specs = fs.readdirSync(path.join(root, select.specDir)).filter((f) => /\.spec\.[tj]sx?$/.test(f)); } catch { return entry; }
+  const r = selectE2e(files, specs, select);
+  if (r.specs === null) { notChecked.push(`화면 흐름 검사: 전체 실행(${r.why})`); return entry; }
+  if (!r.specs.length) return { ...entry, run: null, skipWhy: r.why };
+  notChecked.push(`화면 흐름 검사: ${specs.length}개 중 ${r.specs.length}개만 실행(${r.why}). 나머지는 이번 변경과 관련이 적어 돌리지 않음`);
+  return { ...entry, run: `${entry.run} ${r.specs.map((s) => `${select.argPrefix ?? ''}${s}`).join(' ')}` };
 }
 
 function pad(n) {
@@ -188,6 +205,7 @@ async function runCheck(entry, ctx, isE2e) {
   if (Array.isArray(entry.when) && entry.when.length && !ctx.files.some((f) => matchAny(f, entry.when))) {
     return skip('바뀐 파일과 관계없어 건너뜀');
   }
+  if (entry.skipWhy) return skip(`돌릴 화면 흐름이 없음(${entry.skipWhy})`);
   if (!entry.run || typeof entry.run !== 'string') {
     return skip('실행 명령이 설정에 없음', `${label}(실행 명령이 설정에 없음)`);
   }
@@ -201,7 +219,7 @@ async function runCheck(entry, ctx, isE2e) {
   if (!toolExists(tool, ctx.root)) {
     return skip(`${tool} 없음`, `${label}(${tool} 없음)`);
   }
-  if (/\bdocker\b/.test(entry.run) && !dockerRunning()) {
+  if ((entry.requires?.docker || /\bdocker\b/.test(entry.run)) && !dockerRunning()) {
     return skip('Docker 실행 안 됨', `${label}(Docker 없음)`);
   }
 
@@ -314,7 +332,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (verify.e2e && typeof verify.e2e === 'object' && tier === 'light' && verify.e2e.tier === 'full') {
     notChecked.push('화면 흐름 검사(E2E): 작은 변경이라 돌리지 않음(큰 기능에서만 돈다)');
   } else if (verify.e2e && typeof verify.e2e === 'object') {
-    checks.push(await runCheck(verify.e2e, ctx, true));
+    checks.push(await runCheck(withSelectedSpecs(verify.e2e, root, files, notChecked), ctx, true));
   }
 
   const result = checks.some((c) => c.status === 'failed') ? 'failed' : 'passed';
