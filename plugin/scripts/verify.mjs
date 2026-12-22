@@ -132,11 +132,36 @@ function tail(output, lines = 60, max = 4000) {
   return text.length > max ? '…' + text.slice(-(max - 1)) : text;
 }
 
+const KILL_GRACE_MS = 5000;
+
+/** pid 와 그 아래에서 띄운 모든 프로세스. 화면 검사가 띄운 서버들은 프로세스 그룹이 제각각이라 부모 관계로 찾는다. */
+function processTree(pid) {
+  const rows = (spawnSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).stdout || '').split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+  const tree = [pid];
+  for (const p of tree) for (const [child, parent] of rows) if (parent === p && !tree.includes(child)) tree.push(child);
+  return tree;
+}
+
+function signalAll(pids, signal) {
+  for (const p of pids) try { process.kill(p, signal); } catch { /* 이미 끝남 */ }
+}
+
+let running = null; // 지금 돌고 있는 검사 명령
+
+// 검증을 중간에 멈추면 돌던 검사와 그것이 띄운 서버도 함께 끈다. 남으면 포트를 차지해 다음 화면 검사가 바로 실패한다.
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  process.on(signal, () => {
+    if (running) signalAll(processTree(running.pid), 'SIGTERM');
+    process.exit(code);
+  });
+}
+
 function runShell(command, cwd, timeoutMs) {
   return new Promise((resolve) => {
     let output = '';
     let done = false;
     const child = spawn(command, { cwd, shell: true, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    running = child;
     const onData = (d) => {
       output += d.toString();
       if (output.length > 4 * 1024 * 1024) output = output.slice(-2 * 1024 * 1024);
@@ -145,11 +170,20 @@ function runShell(command, cwd, timeoutMs) {
     child.stderr.on('data', onData);
     const timer = setTimeout(() => {
       output += `\n[DGS] 시간 초과(${Math.round(timeoutMs / 1000)}초)`;
-      child.kill('SIGTERM');
+      const tree = processTree(child.pid);
+      signalAll(tree, 'SIGTERM');
+      setTimeout(() => {
+        signalAll(tree, 'SIGKILL');
+        // 살아남은 프로세스가 출력을 붙잡고 있으면 close 가 오지 않는다. 기다리지 않고 끝낸다.
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(124);
+      }, KILL_GRACE_MS);
     }, timeoutMs);
     const finish = (code) => {
       if (done) return;
       done = true;
+      running = null;
       clearTimeout(timer);
       resolve({ code, output });
     };

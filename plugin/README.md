@@ -66,7 +66,7 @@ node "<플러그인 경로>/scripts/verify.mjs" [--cwd <저장소 경로>]
 - 바뀐 파일: `baseBranch`(없으면 `origin/<baseBranch>`)와 HEAD의 merge-base 대비 작업 트리 변경 + 추적 안 된 파일. `.dgs/`는 뺀다. 기준 브랜치를 못 찾으면 커밋 안 된 변경만 보고 `notChecked`에 적는다.
 - `verify.commands`의 각 항목과 `verify.e2e`를 차례로 돌린다. `when`이 있으면 바뀐 파일이 하나라도 맞을 때만 돌리고, 아니면 `skipped`로 남긴다.
 - 돌리지 못한 경우는 `skipped`와 함께 `notChecked`에 사유를 적는다: `run` 없음, 첫 단어 도구가 PATH에 없음, 명령에 `docker`가 있는데 `docker info` 실패, 실행 결과가 종료 코드 127이거나 Docker 데몬 연결 오류.
-- 항목별 선택 필드: `timeoutSec`(기본 1800). e2e 전용 선택 필드: `jsonReport`.
+- 항목별 선택 필드: `timeoutSec`(기본 1800, 지나면 명령이 띄운 서버까지 모두 끄고 실패로 끝냄). e2e 전용 선택 필드: `jsonReport`.
 - 종료 코드: 0 통과, 1 실패, 2 실행 불가(설정 없음, git 아님, 설정 JSON 오류).
 
 ### Playwright 결과 읽기 (가정)
