@@ -87,6 +87,10 @@ export function buildContext({ config, skills, pending, branch }) {
   rules.push(base
     ? `작업은 ${base}에서 새 브랜치를 만들어 합니다. ${base}, main, releases/*, hotfix/*에 직접 커밋하거나 push하지 않습니다.${where}`
     : `작업은 새 브랜치를 만들어 합니다. dgs.config.json에 기준 브랜치(baseBranch)가 없어 커밋하지 않은 변경만 검사합니다. main, releases/*, hotfix/*에 직접 커밋하거나 push하지 않습니다.${where}`);
+  if (base) {
+    rules.push(`새 요청을 시작할 때마다 git fetch 로 최신을 받아 origin/${base}에서 새 브랜치를 만듭니다. 앞 작업의 브랜치에 새 요청을 이어서 쌓지 않습니다(같은 작업을 마저 하거나 판정에서 돌아온 사유를 고칠 때만 그 브랜치를 씁니다).`);
+    rules.push('이 폴더에 다른 작업의 커밋하지 않은 변경이 있으면 건드리지 말고 EnterWorktree 도구로 작업 폴더(worktree)를 따로 만들어 거기서 합니다. git worktree add 만 하고 이 폴더에 머물면 끝내기 전 검증이 새 폴더의 변경을 보지 못합니다.');
+  }
   rules.push(protectedPaths.length
     ? `보호 경로(${protectedPaths.join(', ')})는 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.`
     : '배포 설정, 워크플로, dgs.config.json은 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.');
