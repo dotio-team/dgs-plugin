@@ -108,15 +108,18 @@ export function untrackedFiles(root) {
   return splitZ(gitRaw(root, ['ls-files', '-o', '--exclude-standard', '-z'])).filter((f) => !isDgsPath(f));
 }
 
+// 로컬 기준 브랜치는 당겨 오지 않으면 며칠씩 뒤처진다. 그것과 비교하면 이미 병합된 남의 변경까지 이 작업이 바꾼 것으로 센다.
+// 그래서 로컬과 원격 가운데 갈라진 지점이 HEAD 에 더 가까운 쪽을 쓴다.
 export function resolveBase(root, baseBranch) {
   if (!baseBranch || !headSha(root)) return null;
+  let best = null;
   for (const ref of [baseBranch, `origin/${baseBranch}`]) {
-    if (git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) {
-      const mb = git(root, ['merge-base', 'HEAD', ref]);
-      if (mb) return { ref, mergeBase: mb };
-    }
+    if (!git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) continue;
+    const mergeBase = git(root, ['merge-base', 'HEAD', ref]);
+    if (!mergeBase) continue;
+    if (!best || (mergeBase !== best.mergeBase && git(root, ['merge-base', '--is-ancestor', best.mergeBase, mergeBase]) !== null)) best = { ref, mergeBase };
   }
-  return null;
+  return best;
 }
 
 export function changedFiles(root, baseBranch) {
@@ -223,6 +226,13 @@ export function listRuns(root, branch) {
     runs.push(run);
   }
   return runs;
+}
+
+/** 이 저장소의 모든 작업 폴더(git worktree). 못 읽으면 이 폴더만. */
+export function worktreeRoots(root) {
+  const out = git(root, ['worktree', 'list', '--porcelain']) || '';
+  const dirs = out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
+  return dirs.length ? dirs : [root];
 }
 
 export function latestRun(root, branch) {

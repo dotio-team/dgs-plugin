@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { chooseTier, commandsFor } from './lib/tier.mjs';
-import { selectE2e } from './lib/e2e-select.mjs';
+import { selectE2e, specUsers } from './lib/e2e-select.mjs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -15,6 +15,8 @@ import {
   headSha,
   changedFiles,
   stateFingerprint,
+  listRuns,
+  worktreeRoots,
   writeJson,
   updateState,
   CONFIG_FILE,
@@ -40,13 +42,35 @@ export function withSelectedSpecs(entry, root, files, notChecked) {
   // 이 PC 에 E2E 환경이 없으면 고르지 않는다(runCheck 가 건너뛴다).
   if ((entry.requires?.env || []).some((name) => !process.env[name])) return entry;
   if (entry.requires?.docker && !dockerRunning()) return entry;
-  let specs = [];
-  try { specs = fs.readdirSync(path.join(root, select.specDir)).filter((f) => /\.spec\.[tj]sx?$/.test(f)); } catch { return entry; }
-  const r = selectE2e(files, specs, select);
+  const sources = {};
+  try {
+    for (const f of fs.readdirSync(path.join(root, select.specDir))) if (/\.[tj]sx?$/.test(f)) sources[f] = fs.readFileSync(path.join(root, select.specDir, f), 'utf8');
+  } catch { return entry; }
+  const specs = Object.keys(sources).filter((f) => /\.spec\.[tj]sx?$/.test(f));
+  const r = selectE2e(files, specs, select, specUsers(sources));
   if (r.specs === null) { notChecked.push(`화면 흐름 검사: 전체 실행(${r.why})`); return entry; }
   if (!r.specs.length) return { ...entry, run: null, skipWhy: r.why };
   notChecked.push(`화면 흐름 검사: ${specs.length}개 중 ${r.specs.length}개만 실행(${r.why}). 나머지는 이번 변경과 관련이 적어 돌리지 않음`);
   return { ...entry, run: `${entry.run} ${r.specs.map((s) => `${select.argPrefix ?? ''}${s}`).join(' ')}` };
+}
+
+const KNOWN_DAYS = 7;
+
+/**
+ * 최근 7일 안에 다른 브랜치 두 개 이상에서도 떨어진 E2E. 이번 작업 탓이 아닐 가능성이 크다.
+ * 합격으로 바꾸지는 않는다. 새로 생긴 실패를 먼저 보게 나누기만 한다.
+ */
+export function failingElsewhere(runs, branch, now = Date.now()) {
+  const branches = new Map();
+  for (const run of runs) {
+    if (!run.branch || run.branch === branch || now - Date.parse(run.startedAt) > KNOWN_DAYS * 86_400_000) continue;
+    for (const f of run.checks?.find((c) => c.id === 'e2e')?.failures ?? []) {
+      if (f.testId === 'e2e') continue; // 테스트가 아니라 준비 단계의 실패
+      if (!branches.has(f.testId)) branches.set(f.testId, new Set());
+      branches.get(f.testId).add(run.branch);
+    }
+  }
+  return new Set([...branches].filter(([, b]) => b.size >= 2).map(([id]) => id));
 }
 
 function pad(n) {
@@ -260,12 +284,19 @@ async function runCheck(entry, ctx, isE2e) {
   }
   check.status = passed ? 'passed' : 'failed';
   check.summary = summarize(counts, passed, code);
+  if (isE2e && !passed) {
+    const known = failingElsewhere(worktreeRoots(ctx.root).flatMap((dir) => listRuns(dir)), currentBranch(ctx.root));
+    for (const f of failures) if (known.has(f.testId)) f.failingElsewhere = true;
+    failures.sort((a, b) => Number(Boolean(a.failingElsewhere)) - Number(Boolean(b.failingElsewhere)));
+  }
   check.failures = passed ? [] : failures;
   if (passed) {
     console.log(ok(`${label}  ${check.summary}  ${dim(secs(check.durationMs))}`));
   } else {
     console.log(fail(`${label}  ${check.summary}  ${dim(secs(check.durationMs))}`));
-    for (const f of check.failures.slice(0, 5)) {
+    const known = check.failures.filter((f) => f.failingElsewhere).length;
+    if (known) say(dim(`      이번에 새로 실패 ${check.failures.length - known}건, 최근 다른 작업에서도 실패하던 것 ${known}건(이번 작업에서 고치지 말고 PR 본문에 적기)`));
+    for (const f of check.failures.filter((x) => !x.failingElsewhere).slice(0, 5)) {
       const first = cleanMessage(f.message, 200).split('\n')[0];
       console.log(dim(`      ${f.testId === id ? '' : f.testId + ': '}${first}`));
     }
