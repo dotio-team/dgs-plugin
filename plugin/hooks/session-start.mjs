@@ -94,6 +94,8 @@ export function buildContext({ config, skills, pending, branch }) {
   rules.push(protectedPaths.length
     ? `보호 경로(${protectedPaths.join(', ')})는 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.`
     : '배포 설정, 워크플로, dgs.config.json은 고치지 않습니다. 꼭 필요하면 사용자에게 "도티오에 요청하세요"라고 알립니다.');
+  rules.push('요청은 적힌 만큼만 해석합니다. 요청에 없던 동작이 사용자에게 보이게 달라져야 하면 쉬운 말로 먼저 묻습니다. 코드가 하는 일을 이름만 보고 짐작하지 않고 실제 구현을 읽어 확인합니다.');
+  rules.push('DB 표나 칸 추가, 공개 API 응답 모양, 권한 경계, 데이터 이전처럼 되돌리기 비싼 결정은 가장 쉬운 방법으로 바로 가지 않고 대안을 둘 이상 비교해 직접 정합니다. 고려한 대안, 선택한 이유, 되돌리기 비용은 PR 본문에 적습니다.');
   rules.push('테스트를 지우거나 약하게 바꿔서 통과시키지 않습니다. 실패는 원인에서 고칩니다.');
   rules.push(`판정을 통과한 변경은 개발 서버까지 자동으로 나갑니다. 운영은 사람이 개발 서버에서 확인한 뒤 승인해야 나갑니다. 사용자가 "운영에 내보내줘"라고 하면 Read 도구로 ${path.join(PLUGIN_ROOT, 'skills', 'dgs-release', 'SKILL.md')} 를 열고 따릅니다.`);
   rules.push(`끝내기 전에 검증을 돌립니다: ${scriptCommand('verify.mjs')} . 실패하면 고치고 다시 돌린 뒤 보고서를 만듭니다: ${scriptCommand('report.mjs')}`);

@@ -49,6 +49,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/report.mjs" --open
 ```
 
 - 보고서에는 거절 사유별 대응이 `.dgs/rework/`에서 자동으로 붙는다. 직접 쓰지 않는다.
+- push하기 전에 dgs-ship 5번의 스스로 리뷰를 다시 하고, PR 본문을 지금 코드와 검사 결과에 맞게 고친다(`gh pr edit --body-file`).
 - 같은 브랜치에 커밋하고 push한다. 새 PR을 만들지 않는다.
 - 사용자에게 "지적받은 부분을 고쳐서 다시 올렸고, 다시 자동 확인이 돌고 있습니다"라고 한 문장으로 알린다.
 
