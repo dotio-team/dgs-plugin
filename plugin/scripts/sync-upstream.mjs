@@ -255,10 +255,16 @@ Rules:
 Input: JSON array of {hash, original, transformed, problems}. "transformed" is what the line looks like after automatic renaming; write your replacement in that renamed vocabulary.
 Output: only one JSON object mapping each hash to its replacement string, or null to delete the line. No prose, no code fence.`;
 
+// 사람 컴퓨터에서는 키를 지워 Claude 로그인으로 부른다. GitHub Actions 에는 로그인이 없어 키를 남긴다.
+export function claudeEnv(base = process.env) {
+  const env = { ...base };
+  if (env.GITHUB_ACTIONS !== 'true') delete env.ANTHROPIC_API_KEY;
+  return env;
+}
+
 function runClaude(prompt, model) {
   return new Promise((resolve) => {
-    const env = { ...process.env };
-    delete env.ANTHROPIC_API_KEY;
+    const env = claudeEnv();
     const child = spawn('claude', ['-p', '--model', model, '--output-format', 'json', '--tools', '', '--no-session-persistence', '--strict-mcp-config'], {
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
