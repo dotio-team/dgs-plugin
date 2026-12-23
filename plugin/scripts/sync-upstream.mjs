@@ -248,7 +248,7 @@ Facts about the target:
 Rules:
 - Keep the meaning of everything that still applies. Do not add new instructions or claims.
 - A replacement must not be more than twice as long as the original line.
-- Never write these strings in any case: pstack, poteto, potato, cursor, Lauren, the word Tan, anysphere, grok, gemini.
+- Never write these strings in any case: pstack, poteto, potato, cursor, Lauren, anysphere, grok, gemini. Never write the name Tan (the color name tan is fine).
 - Never use em dash or en dash characters.
 - Keep markdown structure (list markers, table pipes, indentation) so the file still renders.
 

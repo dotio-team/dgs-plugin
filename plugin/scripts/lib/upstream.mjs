@@ -94,7 +94,7 @@ function compile(map) {
     principles,
     banned: (map.banned || []).map((b) => {
       const m = /^\/(.+)\/([a-z]*)$/.exec(b);
-      if (m) return { re: new RegExp(m[1], m[2].replace('g', '')), word: m[1].replace(/\\b/g, '') };
+      if (m) return { re: new RegExp(m[1], m[2].replace('g', '')), word: m[1].replace(/\\b|\(\?<?[=!][^)]*\)/g, '') };
       return { re: new RegExp(escapeRe(b), 'i'), word: b };
     }),
     allow: new Set(map.allow || []),

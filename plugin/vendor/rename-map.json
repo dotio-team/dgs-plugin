@@ -168,19 +168,14 @@
     "pstack",
     "poteto",
     "potato",
-    "cursor",
+    "/(?<!re)cursor/i",
     "Lauren",
-    "/\\bTan\\b/i",
+    "/\\bTan\\b/",
     "anysphere",
     "grok",
     "gemini",
     "github.com/cursor"
   ],
-  "allow": [
-    "f77b8f493de85c1b430e272b9cc752009736bfaa1e21fb6a72af87cec3487884",
-    "e12a5874f057cbe51bbde8ccd0275a2fcf5b634d2a299ccefb72abe068ac360f",
-    "e963eba6336eb3a3a37299440e9caf5225834cf2769b00ba67500ad1a0249150",
-    "5511449c4f647bf6381c5f09ca0bcb5fa5c2d81678e9adc9c80169beb2070c69"
-  ],
-  "allowReason": "허용 해시 4개는 statechart의 색 이름 tan(CSS 클래스와 색 목록)이다"
+  "bannedReason": "recursor(재귀 용어)와 색 이름 tan 은 막지 않는다. 막는 것은 제품 이름 cursor 와 사람 이름 Tan 이다",
+  "allow": []
 }
