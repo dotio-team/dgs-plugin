@@ -98,6 +98,7 @@ The default answer is `/dgs:dgs-mode`, which runs most of the others when its st
 | Pick a model for each role and a reasoning budget | [`/dgs:dgs-setup`](../dgs-setup/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/dgs:dgs-reflect`](../dgs-reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/dgs:dgs-correct`](../dgs-correct/SKILL.md) |
+| Audit agent-facing prose, replace enforceable rules with code and checks, and prune the rest by blinded ablation | [`/dgs:dgs-no-prose`](../dgs-no-prose/SKILL.md) |
 | Find their way around DGS | `/dgs:dgs-help` |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description. The `dgs-principle-*` directories are covered under principles below.
@@ -109,6 +110,7 @@ Close calls:
 - `/dgs:dgs-interrogate` reviews the diff. `/dgs:dgs-blast-radius` looks for breakage outside the diff and proves the one fact that makes the change safe.
 - `/dgs:dgs-recall` rebuilds context across recent chats. `/dgs:dgs-ketchup` covers only this chat since the user's last message. Resuming one specific chat or branch is the Session pickup playbook.
 - `/dgs:dgs-figure-it-out` designs one rigorous run. The Autonomous run playbook drives one task to a finish condition.
+- `/dgs:dgs-correct` starts from recurring agent mistakes and encodes fixes. `/dgs:dgs-no-prose` audits existing docs, rules, and skills top-down and deletes prose that fails blinded ablation.
 
 Not in dgs:
 

@@ -1,0 +1,4 @@
+{
+  "38d72cf093fcaecaf66b4f8a10fdff44a35ad3a0e305c387478ff332ab8604fd": "List every unstructured agent-facing file in scope, including `AGENTS.md`, `CLAUDE.md`, `.claude/rules/**`, `.claude/skills/**`, and architecture or spec docs. For multi-file audits, record each file's byte size and total bytes before and after edits. Classify each individual claim, not just whole files, into restates code or types, mechanically enforceable, or irreducible judgment call.",
+  "3b6ad4e4c8fc630a16485c5687b0f06c268b126c0d85957238399a9635eb8fa2": "Keep blinding and grading hygiene whenever surviving prose remains to justify."
+}
